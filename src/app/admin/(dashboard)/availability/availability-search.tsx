@@ -59,6 +59,8 @@ export function AvailabilitySearch({ propertyTypes }: { propertyTypes: string[] 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  const dateStep: "checkin" | "checkout" | "done" = !checkIn ? "checkin" : !checkOut ? "checkout" : "done";
+
   const nights = (() => {
     const diff = (new Date(checkOut).getTime() - new Date(checkIn).getTime()) / 86400000;
     return Number.isFinite(diff) && diff > 0 ? diff : 0;
@@ -109,19 +111,24 @@ export function AvailabilitySearch({ propertyTypes }: { propertyTypes: string[] 
                 {formatDisplay(checkIn)} <span className="text-muted-foreground">→</span>{" "}
                 {formatDisplay(checkOut)}
               </span>
+            ) : checkIn ? (
+              <span>
+                {formatDisplay(checkIn)} <span className="text-muted-foreground">→ pick check-out</span>
+              </span>
             ) : (
               <span className="text-muted-foreground">Select check-in and check-out</span>
             )}
           </button>
           {datesOpen && (
-            <div className="absolute z-20 mt-1 bg-card border border-border rounded-xl shadow-xl p-4 max-w-[95vw] overflow-x-auto">
-              <p className="text-xs text-muted-foreground mb-2">
-                Click a check-in date, then click a check-out date. Clicking again after that starts a new selection.
+            <div className="absolute z-20 mt-1 bg-card border border-border rounded-xl shadow-xl p-4 w-fit">
+              <p className="text-sm font-medium text-[#5D7050] mb-2">
+                {dateStep === "checkin" && "Step 1: Select a check-in date"}
+                {dateStep === "checkout" && "Step 2: Now select a check-out date"}
+                {dateStep === "done" && "Dates selected — pick again to start over"}
               </p>
               <DayPicker
                 mode="range"
-                numberOfMonths={2}
-                navLayout="around"
+                numberOfMonths={1}
                 resetOnSelect
                 selected={range}
                 onSelect={(next) => {
@@ -132,10 +139,8 @@ export function AvailabilitySearch({ propertyTypes }: { propertyTypes: string[] 
                 }}
                 disabled={{ before: new Date(new Date().setHours(0, 0, 0, 0)) }}
                 classNames={{
-                  months: "flex flex-row flex-nowrap gap-6 items-start",
-                  month: "flex-shrink-0",
                   day_button: "text-base",
-                  caption_label: "text-lg font-semibold whitespace-nowrap",
+                  caption_label: "text-lg font-semibold",
                 }}
                 style={
                   {

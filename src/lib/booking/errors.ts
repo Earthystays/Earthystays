@@ -16,7 +16,10 @@ export type BookingErrorCode =
   | "HOST_FINANCIAL_ACCOUNT_NOT_READY" // experience persona not mapped to a payout user
   | "HOLD_NOT_ACTIVE"
   | "PAYMENT_NOT_VERIFIED"
-  | "BOOKING_NOT_PENDING";
+  | "BOOKING_NOT_PENDING"
+  // Phase 1 (admin booking creation)
+  | "PROPERTY_NOT_ELIGIBLE" // not (live on website AND is_bookable)
+  | "INVALID_PRICING"; // Host Net Rate / Earthy Markup / Guest Price malformed
 
 export class BookingError extends Error {
   constructor(

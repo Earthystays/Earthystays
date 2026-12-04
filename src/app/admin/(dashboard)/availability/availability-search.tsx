@@ -1,0 +1,286 @@
+"use client";
+
+import { useState } from "react";
+import { DayPicker, type DateRange } from "react-day-picker";
+import "react-day-picker/style.css";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import type { AvailabilitySearchResult } from "@/lib/data/availability-desk";
+
+function todayStr() {
+  return new Date().toISOString().slice(0, 10);
+}
+function addDays(dateStr: string, days: number) {
+  const d = new Date(dateStr + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+function toISO(d: Date): string {
+  const offset = d.getTimezoneOffset();
+  const local = new Date(d.getTime() - offset * 60000);
+  return local.toISOString().slice(0, 10);
+}
+function fromISO(s: string): Date | undefined {
+  if (!s) return undefined;
+  const [y, m, d] = s.split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+function formatDisplay(s: string): string {
+  const d = fromISO(s);
+  if (!d) return "";
+  return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+}
+
+const STATUS_STYLES: Record<AvailabilitySearchResult["status"], string> = {
+  available: "bg-[#E4EAD9] text-[#5D7050]",
+  unavailable: "bg-destructive/10 text-destructive",
+  unknown: "bg-[#F3E6D8] text-[#B8742F]",
+};
+const STATUS_LABEL: Record<AvailabilitySearchResult["status"], string> = {
+  available: "Available",
+  unavailable: "Unavailable",
+  unknown: "Needs manual check",
+};
+const SOURCE_LABEL: Record<AvailabilitySearchResult["source"], string> = {
+  live: "Live",
+  manual: "Manual",
+  error: "Manual (fallback)",
+};
+
+export function AvailabilitySearch({ propertyTypes }: { propertyTypes: string[] }) {
+  const [checkIn, setCheckIn] = useState(todayStr());
+  const [checkOut, setCheckOut] = useState(addDays(todayStr(), 3));
+  const [datesOpen, setDatesOpen] = useState(false);
+  const [adults, setAdults] = useState(2);
+  const [children, setChildren] = useState(0);
+  const [selectedTypes, setSelectedTypes] = useState<string[]>(propertyTypes);
+  const [typeMenuOpen, setTypeMenuOpen] = useState(false);
+  const [results, setResults] = useState<AvailabilitySearchResult[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const nights = (() => {
+    const diff = (new Date(checkOut).getTime() - new Date(checkIn).getTime()) / 86400000;
+    return Number.isFinite(diff) && diff > 0 ? diff : 0;
+  })();
+
+  function toggleType(type: string) {
+    setSelectedTypes((prev) => (prev.includes(type) ? prev.filter((t) => t !== type) : [...prev, type]));
+  }
+
+  async function handleSearch(e: React.FormEvent) {
+    e.preventDefault();
+    setLoading(true);
+    setError("");
+    setResults(null);
+    try {
+      const res = await fetch("/api/admin/availability", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ checkIn, checkOut, adults, children, propertyTypes: selectedTypes }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Search failed");
+      setResults(data.results);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const range: DateRange = { from: fromISO(checkIn), to: fromISO(checkOut) };
+
+  return (
+    <div className="mt-8">
+      <form
+        onSubmit={handleSearch}
+        className="rounded-2xl border border-border bg-card p-5 grid grid-cols-2 md:grid-cols-5 gap-4 items-end"
+      >
+        <div className="col-span-2 relative">
+          <label className="block text-xs font-medium text-muted-foreground mb-1">Dates</label>
+          <button
+            type="button"
+            onClick={() => setDatesOpen((v) => !v)}
+            className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-left"
+          >
+            {checkIn && checkOut ? (
+              <span>
+                {formatDisplay(checkIn)} <span className="text-muted-foreground">→</span>{" "}
+                {formatDisplay(checkOut)}
+              </span>
+            ) : (
+              <span className="text-muted-foreground">Select check-in and check-out</span>
+            )}
+          </button>
+          {datesOpen && (
+            <div className="absolute z-20 mt-1 bg-card border border-border rounded-xl shadow-xl p-4 max-w-[95vw] overflow-x-auto">
+              <DayPicker
+                mode="range"
+                numberOfMonths={2}
+                navLayout="around"
+                selected={range}
+                onSelect={(next) => {
+                  if (!next) return;
+                  setCheckIn(next.from ? toISO(next.from) : "");
+                  setCheckOut(next.to ? toISO(next.to) : "");
+                  if (next.from && next.to) setDatesOpen(false);
+                }}
+                disabled={{ before: new Date(new Date().setHours(0, 0, 0, 0)) }}
+                classNames={{
+                  months: "flex flex-row flex-nowrap gap-6 items-start",
+                  month: "flex-shrink-0",
+                  day_button: "text-base",
+                  caption_label: "text-lg font-semibold whitespace-nowrap",
+                }}
+                style={
+                  {
+                    "--rdp-accent-color": "#5D7050",
+                    "--rdp-day-width": "44px",
+                    "--rdp-day-height": "44px",
+                  } as React.CSSProperties
+                }
+              />
+              <div className="flex justify-end mt-2">
+                <Button type="button" size="sm" onClick={() => setDatesOpen(false)}>
+                  Done
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div>
+          <label className="block text-xs font-medium text-muted-foreground mb-1">Adults</label>
+          <Input type="number" min={1} value={adults} onChange={(e) => setAdults(Number(e.target.value))} />
+        </div>
+        <div>
+          <label className="block text-xs font-medium text-muted-foreground mb-1">Children</label>
+          <Input type="number" min={0} value={children} onChange={(e) => setChildren(Number(e.target.value))} />
+        </div>
+
+        <div className="relative">
+          <label className="block text-xs font-medium text-muted-foreground mb-1">Property type</label>
+          <button
+            type="button"
+            onClick={() => setTypeMenuOpen((v) => !v)}
+            className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-left flex items-center justify-between"
+          >
+            <span className="truncate">
+              {selectedTypes.length === 0
+                ? "No types selected"
+                : selectedTypes.length === propertyTypes.length
+                ? "All types"
+                : selectedTypes.length <= 2
+                ? selectedTypes.join(", ")
+                : `${selectedTypes.length} types`}
+            </span>
+            <span className="text-muted-foreground ml-1">▾</span>
+          </button>
+          {typeMenuOpen && (
+            <div className="absolute z-10 mt-1 w-48 bg-card border border-border rounded-md shadow-lg p-2">
+              <div className="flex justify-between text-xs mb-2 px-1">
+                <button type="button" onClick={() => setSelectedTypes(propertyTypes)} className="text-[#5D7050] hover:underline">
+                  Select all
+                </button>
+                <button type="button" onClick={() => setSelectedTypes([])} className="text-muted-foreground hover:underline">
+                  Clear
+                </button>
+              </div>
+              <div className="max-h-56 overflow-y-auto">
+                {propertyTypes.map((t) => (
+                  <label key={t} className="flex items-center gap-2 px-1 py-1 text-sm hover:bg-muted/50 rounded cursor-pointer">
+                    <input type="checkbox" checked={selectedTypes.includes(t)} onChange={() => toggleType(t)} />
+                    {t}
+                  </label>
+                ))}
+              </div>
+              <Button type="button" size="sm" className="w-full mt-2" onClick={() => setTypeMenuOpen(false)}>
+                Done
+              </Button>
+            </div>
+          )}
+        </div>
+
+        <div className="col-span-2 md:col-span-5">
+          <Button type="submit" disabled={loading || nights === 0 || selectedTypes.length === 0}>
+            {loading ? "Searching…" : `Search (${nights} night${nights === 1 ? "" : "s"})`}
+          </Button>
+        </div>
+      </form>
+
+      {nights === 0 && (
+        <p className="mt-3 text-sm text-[#B8742F]">Check-out date must be after check-in date.</p>
+      )}
+      {selectedTypes.length === 0 && (
+        <p className="mt-3 text-sm text-[#B8742F]">Select at least one property type to enable search.</p>
+      )}
+      {error && <p className="mt-3 text-sm text-destructive">{error}</p>}
+
+      {results && (
+        <div className="mt-6 overflow-hidden rounded-2xl border border-border bg-card">
+          <table className="w-full text-sm">
+            <thead className="bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground">
+              <tr>
+                <th className="px-4 py-3 text-left font-medium">Property</th>
+                <th className="px-4 py-3 text-left font-medium">Code</th>
+                <th className="px-4 py-3 text-left font-medium">Type</th>
+                <th className="px-4 py-3 text-left font-medium">Max Guests</th>
+                <th className="px-4 py-3 text-left font-medium">Status</th>
+                <th className="px-4 py-3 text-left font-medium">Nightly</th>
+                <th className="px-4 py-3 text-left font-medium">Total</th>
+                <th className="px-4 py-3 text-left font-medium">Source</th>
+                <th className="px-4 py-3 text-left font-medium">Airbnb</th>
+              </tr>
+            </thead>
+            <tbody>
+              {results.length === 0 && (
+                <tr>
+                  <td colSpan={9} className="px-4 py-8 text-center text-muted-foreground">
+                    No properties match this guest count / property type.
+                  </td>
+                </tr>
+              )}
+              {results.map((r) => (
+                <tr key={r.property.id} className="border-t border-border">
+                  <td className="px-4 py-3 font-medium text-foreground">{r.property.name}</td>
+                  <td className="px-4 py-3 text-muted-foreground">{r.property.code}</td>
+                  <td className="px-4 py-3 text-muted-foreground">{r.property.property_type}</td>
+                  <td className="px-4 py-3 text-muted-foreground">{r.property.max_guests}</td>
+                  <td className="px-4 py-3">
+                    <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_STYLES[r.status]}`}>
+                      {STATUS_LABEL[r.status]}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3">
+                    {r.nightlyPrice != null ? `₹${Math.round(r.nightlyPrice).toLocaleString()}` : "—"}
+                  </td>
+                  <td className="px-4 py-3 font-medium text-foreground">
+                    {r.totalPrice != null ? `₹${r.totalPrice.toLocaleString()}` : "—"}
+                  </td>
+                  <td className="px-4 py-3 text-muted-foreground text-xs" title={r.note || undefined}>
+                    {SOURCE_LABEL[r.source]}
+                  </td>
+                  <td className="px-4 py-3">
+                    {r.property.airbnb_url ? (
+                      <a
+                        href={r.property.airbnb_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[#5D7050] hover:underline"
+                      >
+                        View
+                      </a>
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -16,13 +16,15 @@ export type BookingAuditAction =
   | "hold.expired"
   | "hold.released"
   | "hold.converted"
+  | "hold.extended" // Phase 1 — admin extended a PENDING_PAYMENT booking's hold
   // Phase D — payment lifecycle
   | "payment.created"
   | "payment.attempt.created"
   | "payment.attempt.failed"
   | "payment.attempt.succeeded"
   | "payment.verified"
-  | "payment.discrepancy";
+  | "payment.discrepancy"
+  | "payment.recorded.manual"; // Phase 1 — admin manually marked a payment PAID (no gateway)
 
 export type AuditEvent = {
   action: BookingAuditAction;

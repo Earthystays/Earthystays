@@ -10,7 +10,8 @@
  * in later phases. The internal Earthy entity for owned inventory is just a
  * row here with role = "internal" / is_internal = true.
  */
-import { boolean, index, pgTable, text } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { boolean, index, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
 import { createdAt, updatedAt } from "./_shared";
 import { userRole, userStatus } from "./enums";
 
@@ -21,6 +22,15 @@ export const users = pgTable(
     id: text("id").primaryKey(),
     email: text("email").notNull(),
     phone: text("phone"),
+    /**
+     * Phase 1. Digits-only, country-code-normalized form of `phone` (see
+     * src/lib/booking/guest-matching.ts normalizePhone()), maintained
+     * app-side on every write. This — not raw `phone` or `email` — is the
+     * primary guest-deduplication key for admin-created bookings; email
+     * remains a secondary/search-only identifier. Null whenever `phone` is
+     * null or unparseable.
+     */
+    phoneNormalized: text("phone_normalized"),
     fullName: text("full_name").notNull(),
 
     role: userRole("role").notNull().default("guest"),
@@ -43,6 +53,11 @@ export const users = pgTable(
     index("users_email_idx").on(t.email),
     index("users_role_idx").on(t.role),
     index("users_is_host_idx").on(t.isHost),
+    // Phase 1 guest dedupe: one user per normalized phone (nulls excluded —
+    // host/admin/internal rows may have no phone, or two may share none).
+    uniqueIndex("users_phone_normalized_uq")
+      .on(t.phoneNormalized)
+      .where(sql`${t.phoneNormalized} IS NOT NULL`),
   ],
 );
 

@@ -13,7 +13,7 @@
  *
  * Financial booking logic is NOT implemented here (Phase C+).
  */
-import { bigint, index, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { bigint, boolean, index, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 import { createdAt, updatedAt } from "./_shared";
 import { cancellationPolicy, listingStatus, propertyType } from "./enums";
 import { users } from "./users";
@@ -41,7 +41,20 @@ export const properties = pgTable(
     city: text("city"),
     state: text("state"),
 
+    /** Legacy Postgres status — NOT read by Phase 1 booking-eligibility logic.
+     *  Left in place, unused, rather than dropped (see is_bookable below). */
     status: listingStatus("status").notNull().default("active"),
+
+    /**
+     * Phase 1. The ONLY admin-controlled half of booking eligibility.
+     * "Live on website" is deliberately NOT a column here — it is computed
+     * live from the existing legacy JSON approval logic (villas.ts isPublic())
+     * every time eligibility is evaluated, so there is exactly one source of
+     * truth for website visibility. This column, plus that live check, plus a
+     * per-request date-availability check, together decide bookability —
+     * see src/lib/booking/eligibility.ts.
+     */
+    isBookable: boolean("is_bookable").notNull().default(false),
 
     /** Full original JSON record — lossless, for fidelity and reversibility. */
     raw: jsonb("raw").notNull(),
@@ -58,6 +71,7 @@ export const properties = pgTable(
     index("properties_type_idx").on(t.type),
     index("properties_status_idx").on(t.status),
     index("properties_destination_idx").on(t.destinationSlug),
+    index("properties_bookable_idx").on(t.isBookable),
   ],
 );
 

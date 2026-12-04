@@ -59,6 +59,17 @@ export const listingStatus = pgEnum("listing_status", [
 
 export const bookingKind = pgEnum("booking_kind", ["property", "experience"]);
 
+/**
+ * Phase 1 (admin-created bookings). How a booking's Guest Price was derived —
+ * this is NOT a commission model. 'commission' is reserved for a possible
+ * future pricing mode and is never set by Phase 1 code paths.
+ */
+export const pricingEntryMode = pgEnum("pricing_entry_mode", [
+  "host_net_plus_markup", // Partner/Other Host: Host Net Rate + Earthy Stays Markup
+  "direct_price", // Earthy-managed: admin enters the actual Guest Price directly
+  "commission", // reserved, unused in Phase 1
+]);
+
 /* ── Cancellation ─────────────────────────────────────────────────────── */
 
 export const cancellationPolicy = pgEnum("cancellation_policy", [

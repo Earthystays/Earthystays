@@ -129,8 +129,11 @@ export async function createBooking(
           guestsCount: draft.guestsCount,
           unitsCount: draft.unitsCount,
           currency: draft.currency,
-          originalPricePaise: draft.originalPricePaise,
-          expectedGuestTotalPaise: draft.expectedGuestTotalPaise,
+          // Column names renamed in Phase 1 (guest_price_paise / guest_total_paise);
+          // this pre-existing gateway-oriented path is otherwise untouched by
+          // Phase 1 and still uses the commission-based BookingDraft fields.
+          guestPricePaise: draft.originalPricePaise,
+          guestTotalPaise: draft.expectedGuestTotalPaise,
           bookingStatus: "PENDING_PAYMENT",
           paymentStatus: "UNPAID",
           payoutStatus: "NOT_ELIGIBLE",
@@ -272,7 +275,11 @@ export async function verifyPayment(
 
 export type ExpireHoldsResult = { expiredHolds: number; expiredBookings: number };
 
-export async function expireHolds(deps: BookingDeps): Promise<ExpireHoldsResult> {
+// Only db/audit/now are ever read below — unlike createBooking/startPayment/
+// verifyPayment, expiring a hold never talks to a payment provider.
+export type ExpireHoldsDeps = Pick<BookingDeps, "db" | "audit" | "now">;
+
+export async function expireHolds(deps: ExpireHoldsDeps): Promise<ExpireHoldsResult> {
   const now = deps.now?.() ?? new Date();
   const audit = deps.audit ?? consoleAuditSink;
   const { db } = deps;

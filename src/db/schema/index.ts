@@ -11,6 +11,10 @@
  *   G: ledger_journals, ledger_entries
  *   H: refunds   I: payouts   J: adjustments   K: disputes
  *   L: admin_users, audit_logs
+ *   Phase 1 (admin booking creation, separate from the Phase A-L design doc):
+ *     properties.is_bookable, users.phone_normalized, bookings pricing/audit
+ *     columns, hold_extensions — see src/lib/booking/{eligibility,pricing,
+ *     guest-matching,admin-service}.ts
  *
  * `drizzle.config.ts` points at this file, so exporting a table here is what
  * puts it into the generated migrations.
@@ -32,6 +36,9 @@ export * from "./inventory-holds";
 
 // Phase D — payment obligation + attempts + webhook idempotency.
 export * from "./payments";
+
+// Phase 1 — admin booking creation audit trail.
+export * from "./hold-extensions";
 
 // Re-export the money/rate helpers so callers can `import { money } from "@/db/schema"`.
 export * from "./_shared";

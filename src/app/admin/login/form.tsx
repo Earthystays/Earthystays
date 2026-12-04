@@ -1,8 +1,8 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PasswordField } from "@/components/auth/password-field";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -29,12 +29,12 @@ export function LoginForm({ nextPath }: { nextPath?: string }) {
         >
           Password
         </Label>
-        <Input
+        <PasswordField
           id="password"
           name="password"
-          type="password"
           required
           autoFocus
+          autoComplete="current-password"
         />
       </div>
       {state.error && (

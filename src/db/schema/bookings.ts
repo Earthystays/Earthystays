@@ -43,6 +43,7 @@ import {
   financialStatus,
   payoutStatus,
   paymentStatus,
+  pricingEntryMode,
 } from "./enums";
 import { experiences } from "./experiences";
 import { properties } from "./properties";
@@ -83,11 +84,27 @@ export const bookings = pgTable(
 
     currency: char("currency", { length: 3 }).notNull().default("INR"),
 
-    /** Money in integer paise, GST-exclusive base and full guest total. */
-    originalPricePaise: bigint("original_price_paise", { mode: "number" }).notNull(),
-    expectedGuestTotalPaise: bigint("expected_guest_total_paise", {
+    /**
+     * Money in integer paise, GST-exclusive Guest Price and full Guest Total.
+     * Renamed from original_price_paise / expected_guest_total_paise (Phase 1)
+     * to match the approved UI terminology — no production data existed under
+     * the old names.
+     */
+    guestPricePaise: bigint("guest_price_paise", { mode: "number" }).notNull(),
+    guestTotalPaise: bigint("guest_total_paise", {
       mode: "number",
     }).notNull(),
+
+    /* ── Phase 1 pricing — Host Net Rate + Earthy Markup, NOT commission ── */
+    /** Which of the two Phase 1 pricing paths produced guest_price_paise. */
+    pricingEntryMode: pricingEntryMode("pricing_entry_mode").notNull().default("host_net_plus_markup"),
+    /** Partner/Other Host only — the actual rate agreed with the host for
+     *  THIS stay (never derived from a generic property base price). Null
+     *  for direct_price (Earthy-managed) bookings. */
+    hostNetRatePaise: bigint("host_net_rate_paise", { mode: "number" }),
+    /** Partner/Other Host only — the actual markup agreed for THIS booking.
+     *  Null for direct_price bookings. guest_price_paise = the two summed. */
+    earthyMarkupPaise: bigint("earthy_markup_paise", { mode: "number" }),
 
     /* ── Four independent state axes ─────────────────────────────────── */
     bookingStatus: bookingStatus("booking_status").notNull().default("PENDING_PAYMENT"),
@@ -100,9 +117,15 @@ export const bookings = pgTable(
     cancellationPolicyType: cancellationPolicy("cancellation_policy_type"),
     cancellationPolicySnapshot: jsonb("cancellation_policy_snapshot").notNull(),
 
-    commissionBps: integer("commission_bps").notNull(),
+    /**
+     * Reserved for a possible future 'commission' pricing mode. NEVER
+     * populated by Phase 1 code — Phase 1 uses Host Net Rate + Earthy Markup
+     * (or direct Guest Price for Earthy-managed properties), never commission.
+     * Relaxed to nullable (was not-null) for exactly that reason.
+     */
+    commissionBps: integer("commission_bps"),
     commissionRuleId: uuid("commission_rule_id"), // reserved for Phase E linkage
-    commissionSnapshot: jsonb("commission_snapshot").notNull(),
+    commissionSnapshot: jsonb("commission_snapshot"),
 
     gstRateBps: integer("gst_rate_bps").notNull(),
     taxRuleId: uuid("tax_rule_id"), // reserved for Phase E linkage
@@ -121,6 +144,10 @@ export const bookings = pgTable(
 
     /** true once the booking targets Earthy-owned inventory (internal host). */
     isInternalInventory: boolean("is_internal_inventory").notNull().default(false),
+
+    /** Phase 1 minimal audit: which admin created this booking. Null for any
+     *  future guest-self-service booking path (out of Phase 1 scope). */
+    createdByAdminId: text("created_by_admin_id").references(() => users.id),
 
     createdAt,
     updatedAt,

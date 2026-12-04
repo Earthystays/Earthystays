@@ -53,7 +53,12 @@ export type AuditAction =
   | "location.created"
   | "location.deleted"
   | "amenity.changed"
-  | "banner.changed";
+  | "banner.changed"
+  // Phase 1 — admin-created bookings (src/app/admin/(dashboard)/bookings/actions.ts)
+  | "booking.created"
+  | "booking.payment_confirmed"
+  | "booking.cancelled"
+  | "booking.hold_extended";
 
 export type AuditEntry = {
   id: string;

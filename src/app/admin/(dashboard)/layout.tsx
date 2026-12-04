@@ -26,6 +26,7 @@ import {
   LayoutTemplate,
   BarChart3,
   ScrollText,
+  CalendarSearch,
 } from "lucide-react";
 import { readJson } from "@/lib/storage";
 import { requireAdmin } from "@/lib/admin-auth";
@@ -94,6 +95,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
           icon: MessageSquareQuote,
           badge: pendingReviews,
         },
+        { href: "/admin/availability", label: "Availability", icon: CalendarSearch },
       ],
     },
     {

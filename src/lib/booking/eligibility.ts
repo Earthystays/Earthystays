@@ -1,0 +1,118 @@
+/**
+ * Property eligibility for admin booking creation. Phase 1.
+ *
+ *   ELIGIBLE FOR BOOKING = is_live_on_website AND is_bookable AND dates-available
+ *
+ * "Live on website" is deliberately NOT stored anywhere in Postgres — it is
+ * computed here by calling the SAME function the public website already uses
+ * to decide visibility (getVillaBySlug, which filters through legacy
+ * villas.ts's isPublic() check). There is exactly one source of truth for
+ * website visibility; this module never duplicates that logic.
+ *
+ * "Bookable" is the one independent, admin-controlled flag
+ * (properties.is_bookable in Postgres).
+ *
+ * Date availability is checked separately, per property, once dates are
+ * chosen — see isDateRangeAvailable() below. It intentionally reads BOTH the
+ * legacy blocked-dates.json (manual/iCal-driven blocks) and the new
+ * inventory_holds table (booking-driven blocks) during the JSON/Postgres
+ * coexistence period.
+ */
+import { and, eq, inArray } from "drizzle-orm";
+import type { Database } from "../../db/client";
+import * as schema from "../../db/schema";
+import { getVillaBySlug } from "../data/villas";
+import { getBlockedDates } from "../data/blocked-dates";
+import { parseDay, rangesOverlap, stayRange } from "./overlap";
+
+export function isLiveOnWebsite(slug: string): boolean {
+  // Reuses the exact function every public page already calls — never a
+  // second, parallel visibility check.
+  return getVillaBySlug(slug) !== undefined;
+}
+
+export type BookableProperty = {
+  slug: string;
+  name: string;
+  city: string | null;
+  state: string | null;
+  bedrooms: number | null;
+  type: string;
+  hostId: string | null;
+};
+
+/**
+ * The property selector for "New Booking": Postgres is_bookable=true rows,
+ * intersected with the live website-visibility check. Draft/pending/
+ * rejected/hidden/paused/archived/non-bookable properties never appear —
+ * filtered here, not just hidden client-side.
+ */
+export async function listBookableProperties(db: Database): Promise<BookableProperty[]> {
+  const candidates = await db.query.properties.findMany({
+    where: eq(schema.properties.isBookable, true),
+  });
+
+  const results: BookableProperty[] = [];
+  for (const p of candidates) {
+    if (!isLiveOnWebsite(p.slug)) continue; // website is the visibility source of truth
+    const villa = getVillaBySlug(p.slug);
+    results.push({
+      slug: p.slug,
+      name: p.name,
+      city: p.city,
+      state: p.state,
+      bedrooms: villa?.bedrooms ?? null,
+      type: p.type,
+      hostId: p.hostId,
+    });
+  }
+  return results;
+}
+
+export type AvailabilityResult = { available: boolean; conflictingDates: string[] };
+
+/**
+ * Step-2 date check for a single property, once selected. Two sources,
+ * queried live (never merged into storage) during the coexistence period:
+ *   - legacy blocked-dates.json (manual/iCal-driven single-date blocks)
+ *   - inventory_holds with status IN (active, converted), where an ACTIVE
+ *     hold past its expires_at is treated as non-blocking immediately (lazy
+ *     expiry — see admin-service.ts expireStaleHolds() for the batch cleanup
+ *     that later writes 'expired' for real).
+ */
+export async function isDateRangeAvailable(
+  db: Database,
+  slug: string,
+  checkIn: string,
+  checkOut: string,
+  now: Date = new Date(),
+): Promise<AvailabilityResult> {
+  const requested = stayRange(checkIn, checkOut);
+  const conflicting = new Set<string>();
+
+  const blocked = await getBlockedDates(slug);
+  for (const day of blocked) {
+    const d = parseDay(day);
+    const nextDay = new Date(d.getTime() + 24 * 60 * 60 * 1000);
+    if (rangesOverlap(requested, { start: d, end: nextDay })) conflicting.add(day);
+  }
+
+  const holds = await db.query.inventoryHolds.findMany({
+    where: and(
+      eq(schema.inventoryHolds.inventoryType, "property"),
+      eq(schema.inventoryHolds.inventoryId, slug),
+      inArray(schema.inventoryHolds.status, ["active", "converted"]),
+    ),
+  });
+
+  for (const h of holds) {
+    // Lazy expiry: an ACTIVE hold whose expiry has passed no longer blocks,
+    // even though its row hasn't been physically flipped to 'expired' yet.
+    if (h.status === "active" && h.expiresAt <= now) continue;
+    if (rangesOverlap(requested, { start: h.startDate, end: h.endDate })) {
+      conflicting.add(h.startDate.toISOString().slice(0, 10));
+    }
+  }
+
+  return { available: conflicting.size === 0, conflictingDates: Array.from(conflicting).sort() };
+}

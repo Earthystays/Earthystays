@@ -24,10 +24,29 @@ const playfair = Playfair_Display({
 
 // Listing-card design system faces (owner's spec): Cormorant Garamond
 // for property names, Manrope for everything else in the card.
+//
+// Split into one next/font/google call per weight rather than a single call
+// with weight: ["500","600","700"] — Turbopack's font resolver in this
+// Next.js version throws "next/font/google queries have exactly one entry"
+// on a multi-weight array for this font. --font-cormorant-next keeps pointing
+// at 600 (the weight actually in use) so nothing downstream needs to change;
+// -500/-700 are there for when weight-specific styling is wired up.
 const cormorant = Cormorant_Garamond({
   variable: "--font-cormorant-next",
   subsets: ["latin"],
-  weight: ["500", "600", "700"],
+  weight: "600",
+  display: "swap",
+});
+const cormorant500 = Cormorant_Garamond({
+  variable: "--font-cormorant-next-500",
+  subsets: ["latin"],
+  weight: "500",
+  display: "swap",
+});
+const cormorant700 = Cormorant_Garamond({
+  variable: "--font-cormorant-next-700",
+  subsets: ["latin"],
+  weight: "700",
   display: "swap",
 });
 
@@ -79,7 +98,7 @@ export default async function RootLayout({
   return (
     <html
       lang="en"
-      className={`${karla.variable} ${playfair.variable} ${cormorant.variable} ${manrope.variable} h-full antialiased`}
+      className={`${karla.variable} ${playfair.variable} ${cormorant.variable} ${cormorant500.variable} ${cormorant700.variable} ${manrope.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
         <SiteChrome

@@ -1,9 +1,9 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState } from "react";
 import Link from "next/link";
-import { Eye, EyeOff } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { PasswordField } from "@/components/auth/password-field";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { GoogleButton } from "@/components/auth/google-button";
@@ -31,7 +31,6 @@ export function LoginForm({
   googleError?: string;
 }) {
   const [state, action, pending] = useActionState(login, INITIAL);
-  const [showPassword, setShowPassword] = useState(false);
 
   const googleErrorMessage = googleError && (ERROR_MESSAGES[googleError] ?? googleError);
 
@@ -64,33 +63,13 @@ export function LoginForm({
           <Label htmlFor="password" className="text-sm font-medium text-foreground">
             Password*
           </Label>
-          <div className="relative">
-            <Input
-              id="password"
-              name="password"
-              type={showPassword ? "text" : "password"}
-              required
-              autoComplete="current-password"
-              placeholder="Enter your password"
-              className="pr-16"
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((s) => !s)}
-              className="absolute inset-y-0 right-2 inline-flex items-center gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
-              aria-pressed={showPassword}
-            >
-              {showPassword ? (
-                <>
-                  <EyeOff className="h-3.5 w-3.5" /> Hide
-                </>
-              ) : (
-                <>
-                  <Eye className="h-3.5 w-3.5" /> Show
-                </>
-              )}
-            </button>
-          </div>
+          <PasswordField
+            id="password"
+            name="password"
+            required
+            autoComplete="current-password"
+            placeholder="Enter your password"
+          />
         </div>
 
         <div className="-mt-1 flex justify-end">

@@ -4,6 +4,7 @@ import "./globals.css";
 import { SiteChrome } from "@/components/site-chrome";
 import { Toaster } from "@/components/ui/sonner";
 import { AnalyticsScripts } from "@/components/analytics-scripts";
+import { HideBrokenImages } from "@/components/hide-broken-images";
 import { getCurrentUser } from "@/lib/session";
 import { getCityIndex, getHotels, getHostels } from "@/lib/data/villas";
 
@@ -92,6 +93,7 @@ export default async function RootLayout({
         </SiteChrome>
         <Toaster richColors position="top-center" />
         <AnalyticsScripts />
+        <HideBrokenImages />
       </body>
     </html>
   );

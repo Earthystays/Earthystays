@@ -115,10 +115,14 @@ export function AvailabilitySearch({ propertyTypes }: { propertyTypes: string[] 
           </button>
           {datesOpen && (
             <div className="absolute z-20 mt-1 bg-card border border-border rounded-xl shadow-xl p-4 max-w-[95vw] overflow-x-auto">
+              <p className="text-xs text-muted-foreground mb-2">
+                Click a check-in date, then click a check-out date. Clicking again after that starts a new selection.
+              </p>
               <DayPicker
                 mode="range"
                 numberOfMonths={2}
                 navLayout="around"
+                resetOnSelect
                 selected={range}
                 onSelect={(next) => {
                   if (!next) return;

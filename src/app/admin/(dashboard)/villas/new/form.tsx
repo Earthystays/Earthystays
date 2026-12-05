@@ -939,7 +939,7 @@ export function NewVillaForm({
         <Section title="Ratings" hint="Seed the property’s displayed rating (guest reviews add to this over time).">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field name="rating" label="Rating (0–5)">
-              <Input name="rating" type="number" min={0} max={5} step={0.1} defaultValue={v?.rating ?? "4.8"} />
+              <Input name="rating" type="number" min={0} max={5} step={0.01} defaultValue={v?.rating ?? "4.8"} />
             </Field>
             <Field name="reviewCount" label="Review count">
               <Input name="reviewCount" type="number" min={0} defaultValue={v?.reviewCount ?? "0"} />

@@ -131,7 +131,7 @@ export function ExternalListingsEditor({
                 </span>
                 <Input
                   type="number"
-                  step="0.1"
+                  step="0.01"
                   min={0}
                   max={5}
                   value={it.rating ?? ""}

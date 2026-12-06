@@ -60,7 +60,12 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   return {
     title: villa.name,
     description: villa.tagline,
-    openGraph: { images: [villa.images[0].src], title: villa.name, description: villa.tagline },
+    alternates: { canonical: `/villas/${villa.slug}` },
+    openGraph: {
+      ...(villa.images[0] ? { images: [villa.images[0].src] } : {}),
+      title: villa.name,
+      description: villa.tagline,
+    },
   };
 }
 

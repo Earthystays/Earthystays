@@ -1,6 +1,8 @@
 import { notFound, permanentRedirect } from "next/navigation";
+import Link from "next/link";
 import type { Metadata } from "next";
 import type { Villa } from "@/lib/types";
+import { getAllCollections } from "@/lib/data/collections";
 import { Star, Users, BedDouble, Bath, MapPin, ChefHat, Utensils, ChevronDown, FileText } from "lucide-react";
 import { LocationMap } from "@/components/location-map";
 import { VillaGallery } from "@/components/villa-gallery";
@@ -145,6 +147,9 @@ export async function PropertyDetail({ slug }: { slug: string }) {
   const similar = getVillas()
     .filter((v) => v.slug !== villa.slug && v.destinationSlug === villa.destinationSlug)
     .slice(0, 3);
+  const villaCollections = getAllCollections().filter((c) =>
+    villa.collections.includes(c.slug),
+  );
   // Own reviews + cached Google imports (fire-and-forget refresh when stale).
   if (villa.googlePlaceId) refreshGoogleReviewsIfStale(villa.googlePlaceId);
   const villaReviews = [
@@ -664,6 +669,25 @@ export async function PropertyDetail({ slug }: { slug: string }) {
           </div>
         </aside>
       </div>
+
+      {villaCollections.length > 0 && (
+        <section className="container-page !max-w-[88rem] mt-16">
+          <p className="text-sm text-muted-foreground">
+            Part of:{" "}
+            {villaCollections.map((c, i) => (
+              <span key={c.slug}>
+                {i > 0 && ", "}
+                <Link
+                  href={`/collections/${c.slug}`}
+                  className="font-medium text-terracotta underline-offset-2 hover:underline"
+                >
+                  {c.name}
+                </Link>
+              </span>
+            ))}
+          </p>
+        </section>
+      )}
 
       {similar.length > 0 && (
         <section className="container-page !max-w-[88rem] mt-24">

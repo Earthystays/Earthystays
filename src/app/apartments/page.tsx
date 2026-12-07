@@ -3,6 +3,8 @@ import { VillaListItem } from "@/components/villa-list-item";
 import { VillaFiltersSidebar } from "@/components/villa-filters-sidebar";
 import { MobileFiltersDrawer } from "@/components/mobile-filters-drawer";
 import { Breadcrumbs } from "@/components/breadcrumbs";
+import { BreadcrumbJsonLd } from "@/components/jsonld-breadcrumb";
+import { ItemListJsonLd } from "@/components/jsonld-item-list";
 import {
   searchVillas,
   getAllAmenities,
@@ -13,6 +15,7 @@ import {
 import { destinations } from "@/lib/data/locations";
 import { SortDropdown } from "@/components/sort-dropdown";
 import { getCurrentUser } from "@/lib/session";
+import { propertyPath } from "@/lib/property-url";
 
 export const metadata: Metadata = {
   // No "| Earthy Stays" here — the root layout's "%s · Earthy Stays" title
@@ -78,6 +81,20 @@ export default async function ApartmentsPage({
   return (
     <div className="bg-[#FAF8F5]">
     <div className="container-page !max-w-[1600px] py-8 lg:px-8 lg:py-12">
+      <BreadcrumbJsonLd
+        items={[
+          { label: "Home", href: "/" },
+          { label: "Apartments", href: "/apartments" },
+          ...(cityLabel ? [{ label: cityLabel }] : []),
+        ]}
+      />
+      <ItemListJsonLd
+        items={results.map((villa) => ({
+          name: villa.name,
+          url: propertyPath(villa),
+          image: villa.images[0]?.src,
+        }))}
+      />
       <Breadcrumbs
         items={[
           { label: "Home", href: "/" },

@@ -12,9 +12,11 @@ import { VillaFiltersSidebar } from "@/components/villa-filters-sidebar";
 import { MobileFiltersDrawer } from "@/components/mobile-filters-drawer";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { BreadcrumbJsonLd } from "@/components/jsonld-breadcrumb";
+import { ItemListJsonLd } from "@/components/jsonld-item-list";
 import { SortDropdown } from "@/components/sort-dropdown";
 import { getCurrentUser } from "@/lib/session";
 import { DestinationHub } from "@/components/destination-hub";
+import { propertyPath } from "@/lib/property-url";
 
 type PageProps = {
   params: Promise<{ slug: string }>;
@@ -82,6 +84,13 @@ export default async function StatePage({ params, searchParams }: PageProps) {
     <div className="bg-[#FAF8F5]">
     <div className="container-page !max-w-[1600px] py-8 lg:px-8 lg:py-12">
       <BreadcrumbJsonLd items={crumbs} />
+      <ItemListJsonLd
+        items={villas.map((villa) => ({
+          name: villa.name,
+          url: propertyPath(villa),
+          image: villa.images[0]?.src,
+        }))}
+      />
       <Breadcrumbs items={crumbs} />
 
       <header className="mt-6 max-w-2xl">

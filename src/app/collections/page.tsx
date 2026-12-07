@@ -8,6 +8,7 @@ import { Breadcrumbs } from "@/components/breadcrumbs";
 export const metadata: Metadata = {
   title: "Collections",
   description: "Curated themes: pool villas, pet friendly, beachfront, and more.",
+  alternates: { canonical: "/collections" },
 };
 
 export default function CollectionsPage() {

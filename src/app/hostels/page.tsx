@@ -4,9 +4,10 @@ import { getHostels } from "@/lib/data/villas";
 import { PropertyBrowseIndex } from "@/components/property-browse-index";
 
 export const metadata: Metadata = {
-  title: "Hostels in India | Earthy Stays",
+  title: "Hostels in India",
   description:
     "Social, well-run hostels — mixed and female dorms, private dorms, and individual beds. Browse by destination and inquire in minutes.",
+  alternates: { canonical: "/hostels" },
 };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;

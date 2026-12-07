@@ -3,6 +3,8 @@ import { VillaListItem } from "@/components/villa-list-item";
 import { MobileFiltersDrawer } from "@/components/mobile-filters-drawer";
 import { VillaFiltersSidebar } from "@/components/villa-filters-sidebar";
 import { Breadcrumbs } from "@/components/breadcrumbs";
+import { BreadcrumbJsonLd } from "@/components/jsonld-breadcrumb";
+import { ItemListJsonLd } from "@/components/jsonld-item-list";
 import {
   searchVillas,
   getAllAmenities,
@@ -13,6 +15,7 @@ import {
 import { destinations } from "@/lib/data/locations";
 import { SortDropdown } from "@/components/sort-dropdown";
 import { getCurrentUser } from "@/lib/session";
+import { propertyPath } from "@/lib/property-url";
 
 export const metadata: Metadata = {
   title: "Luxury Villas for Rent in India | Private Pools & Full Staff",
@@ -94,16 +97,24 @@ export default async function VillasPage({ searchParams }: { searchParams: Searc
     }
   }
 
+  const crumbs = [
+    { label: "Home", href: "/" },
+    { label: "Villas", href: "/villas" },
+    ...(cityLabel ? [{ label: cityLabel }] : [{ label: "All villas" }]),
+  ];
+
   return (
     <div className="bg-[#FAF8F5]">
     <div className="container-page !max-w-[1600px] py-8 lg:px-8 lg:py-12">
-      <Breadcrumbs
-        items={[
-          { label: "Home", href: "/" },
-          { label: "Villas", href: "/villas" },
-          ...(cityLabel ? [{ label: cityLabel }] : [{ label: "All villas" }]),
-        ]}
+      <BreadcrumbJsonLd items={crumbs} />
+      <ItemListJsonLd
+        items={entries.map(({ villa }) => ({
+          name: villa.name,
+          url: propertyPath(villa),
+          image: villa.images[0]?.src,
+        }))}
       />
+      <Breadcrumbs items={crumbs} />
       <h1 className="sr-only">Luxury Villas for Rent in India</h1>
       <div className="mt-4 flex items-center justify-end gap-2">
         <MobileFiltersDrawer

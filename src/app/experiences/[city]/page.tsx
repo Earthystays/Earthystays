@@ -2,12 +2,15 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { Breadcrumbs } from "@/components/breadcrumbs";
+import { BreadcrumbJsonLd } from "@/components/jsonld-breadcrumb";
+import { ItemListJsonLd } from "@/components/jsonld-item-list";
 import { ExperienceCard } from "@/components/experiences/experience-card";
 import { ExperienceFilters } from "@/components/experiences/experience-filters";
 import {
   filterExperiences,
   getExperiencesByCity,
   getExperienceCities,
+  experienceHref,
   type ExperienceFilters as EF,
 } from "@/lib/data/experiences";
 import { getCategories } from "@/lib/data/experience-categories";
@@ -72,15 +75,23 @@ export default async function CityExperiencesPage({
   const user = await getCurrentUser();
   const wishlist = new Set(user?.wishlist ?? []);
 
+  const crumbs = [
+    { label: "Home", href: "/" },
+    { label: "Experiences", href: "/experiences" },
+    { label: cityName, href: `/experiences/${city}` },
+  ];
+
   return (
     <div className="container-page py-8 lg:py-12">
-      <Breadcrumbs
-        items={[
-          { label: "Home", href: "/" },
-          { label: "Experiences", href: "/experiences" },
-          { label: cityName },
-        ]}
+      <BreadcrumbJsonLd items={crumbs} />
+      <ItemListJsonLd
+        items={results.map((e) => ({
+          name: e.name,
+          url: experienceHref(e),
+          image: e.image?.src,
+        }))}
       />
+      <Breadcrumbs items={crumbs} />
 
       <header className="mt-6 max-w-2xl">
         <p className="text-xs uppercase tracking-[0.22em] text-terracotta">

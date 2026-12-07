@@ -5,9 +5,10 @@ import { Breadcrumbs } from "@/components/breadcrumbs";
 import { DestinationsEditorial } from "@/components/destinations-editorial";
 
 export const metadata: Metadata = {
-  title: "Explore Destinations — Villas & Stays Across India | Earthy Stays",
+  title: "Explore Destinations — Villas & Stays Across India",
   description:
     "From Goa's beaches to Himachal's hills — explore handpicked villas and apartments by state and city, all vetted for quality and comfort.",
+  alternates: { canonical: "/locations" },
 };
 
 export default function LocationsPage() {

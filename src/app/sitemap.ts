@@ -7,6 +7,7 @@ import { destinations } from "@/lib/data/locations";
 import { collections } from "@/lib/data/collections";
 import {
   getPublishedExperiences,
+  getExperiencesByCity,
   getExperienceCities,
   experienceHref,
 } from "@/lib/data/experiences";
@@ -16,36 +17,56 @@ import { getEnabledJournalDestinations } from "@/lib/data/journal-destinations";
 
 const SITE = "https://earthystays.com";
 
-/** villas.json has no per-record timestamp, so the file's own mtime is the
- *  best available signal for "villas last changed at". Falls back to now
- *  (e.g. first build, or file missing) rather than throwing. */
-function villasLastModified(): Date {
+/** Falls back to `now` (first build, or the file missing) rather than
+ *  throwing — mtime is a best-effort signal, not a guarantee. */
+function fileLastModified(relativePath: string): Date {
   try {
-    return fs.statSync(path.join(process.cwd(), "data", "villas.json")).mtime;
+    return fs.statSync(path.join(process.cwd(), relativePath)).mtime;
   } catch {
     return new Date();
   }
 }
 
+/** Most recent `updatedAt` among a set of records; `now` when the set is
+ *  empty or none carry a timestamp. Always a real content signal, never a
+ *  build-time stamp dressed up as one. */
+function latestUpdatedAt(records: Array<{ updatedAt?: string }>): Date {
+  const times = records
+    .map((r) => (r.updatedAt ? new Date(r.updatedAt).getTime() : NaN))
+    .filter((t) => !Number.isNaN(t));
+  return times.length > 0 ? new Date(Math.max(...times)) : new Date();
+}
+
 export default function sitemap(): MetadataRoute.Sitemap {
   const now = new Date();
-  const villaLastModified = villasLastModified();
+  // villas.json / locations.ts / collections.ts have no per-record
+  // timestamp, so the source file's own mtime is the best available signal
+  // for "this content last changed at" — far better than every page sharing
+  // the build time, though still coarser than a true per-record updatedAt.
+  const villaLastModified = fileLastModified("data/villas.json");
+  const locationsLastModified = fileLastModified("src/lib/data/locations.ts");
+  const collectionsLastModified = fileLastModified("src/lib/data/collections.ts");
 
+  const experiences = getPublishedExperiences();
+  const articles = getPublishedArticles();
+
+  // changeFrequency and priority are both intentionally omitted — Google
+  // has said for years it ignores them, and they were masking the fact
+  // that lastModified wasn't a real signal either.
   const staticPages: MetadataRoute.Sitemap = [
-    { url: SITE, lastModified: now, changeFrequency: "daily", priority: 1 },
-    { url: `${SITE}/villas`, lastModified: now, changeFrequency: "daily", priority: 0.9 },
+    { url: SITE, lastModified: now },
+    { url: `${SITE}/villas`, lastModified: villaLastModified },
+    { url: `${SITE}/apartments`, lastModified: villaLastModified },
     // Only advertise the hotels/hostels indexes once at least one is live.
-    ...(getHotels().length > 0
-      ? [{ url: `${SITE}/hotels`, lastModified: now, changeFrequency: "daily" as const, priority: 0.8 }]
-      : []),
-    ...(getHostels().length > 0
-      ? [{ url: `${SITE}/hostels`, lastModified: now, changeFrequency: "daily" as const, priority: 0.8 }]
-      : []),
-    { url: `${SITE}/locations`, lastModified: now, changeFrequency: "weekly", priority: 0.8 },
-    { url: `${SITE}/collections`, lastModified: now, changeFrequency: "weekly", priority: 0.7 },
-    { url: `${SITE}/experiences`, lastModified: now, changeFrequency: "weekly", priority: 0.7 },
-    { url: `${SITE}/about`, lastModified: now, changeFrequency: "monthly", priority: 0.4 },
-    { url: `${SITE}/partner`, lastModified: now, changeFrequency: "monthly", priority: 0.4 },
+    ...(getHotels().length > 0 ? [{ url: `${SITE}/hotels`, lastModified: villaLastModified }] : []),
+    ...(getHostels().length > 0 ? [{ url: `${SITE}/hostels`, lastModified: villaLastModified }] : []),
+    { url: `${SITE}/locations`, lastModified: locationsLastModified },
+    { url: `${SITE}/collections`, lastModified: collectionsLastModified },
+    { url: `${SITE}/experiences`, lastModified: latestUpdatedAt(experiences) },
+    // No data-layer "last edited" signal exists for these two — they're
+    // hand-written marketing pages with no CMS record behind them.
+    { url: `${SITE}/about`, lastModified: now },
+    { url: `${SITE}/partner`, lastModified: now },
   ];
 
   // Destination tiers (/hotels/goa, /hostels/goa) — only for destinations that
@@ -53,81 +74,58 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const destinationTierPages: MetadataRoute.Sitemap = [
     ...new Set(getHotels().map((h) => `${SITE}/hotels/${h.destinationSlug}`)),
     ...new Set(getHostels().map((h) => `${SITE}/hostels/${h.destinationSlug}`)),
-  ].map((url) => ({
-    url,
-    lastModified: now,
-    changeFrequency: "daily" as const,
-    priority: 0.8,
-  }));
+  ].map((url) => ({ url, lastModified: villaLastModified }));
 
   const villaPages: MetadataRoute.Sitemap = getVillas().map((v) => ({
     // Hotels & hostels use their own canonical /hotels|/hostels URLs.
     url: `${SITE}${propertyPath(v)}`,
     lastModified: villaLastModified,
-    changeFrequency: "weekly",
-    priority: 0.9,
   }));
 
   const statePages: MetadataRoute.Sitemap = destinations.map((d) => ({
     url: `${SITE}/locations/${d.slug}`,
-    lastModified: now,
-    changeFrequency: "weekly",
-    priority: 0.7,
+    lastModified: locationsLastModified,
   }));
 
   const cityPages: MetadataRoute.Sitemap = destinations.flatMap((d) =>
     d.cities.map((c) => ({
       url: `${SITE}/locations/${d.slug}/${c.slug}`,
-      lastModified: now,
-      changeFrequency: "weekly" as const,
-      priority: 0.6,
+      lastModified: locationsLastModified,
     })),
   );
 
   const colPages: MetadataRoute.Sitemap = collections.map((c) => ({
     url: `${SITE}/collections/${c.slug}`,
-    lastModified: now,
-    changeFrequency: "weekly",
-    priority: 0.6,
+    lastModified: collectionsLastModified,
   }));
 
   const expCityPages: MetadataRoute.Sitemap = getExperienceCities().map((c) => ({
     url: `${SITE}/experiences/${c.slug}`,
-    lastModified: now,
-    changeFrequency: "weekly",
-    priority: 0.6,
+    lastModified: latestUpdatedAt(getExperiencesByCity(c.slug)),
   }));
 
-  const expPages: MetadataRoute.Sitemap = getPublishedExperiences().map((e) => ({
+  const expPages: MetadataRoute.Sitemap = experiences.map((e) => ({
     url: `${SITE}${experienceHref(e)}`,
     lastModified: e.updatedAt ? new Date(e.updatedAt) : now,
-    changeFrequency: "weekly",
-    priority: 0.7,
   }));
 
   const journalStatic: MetadataRoute.Sitemap = [
-    { url: `${SITE}/journal`, lastModified: now, changeFrequency: "daily", priority: 0.8 },
+    { url: `${SITE}/journal`, lastModified: latestUpdatedAt(articles) },
   ];
 
   const journalCategoryPages: MetadataRoute.Sitemap = getEnabledCategories().map((c) => ({
     url: `${SITE}/journal/category/${c.slug}`,
-    lastModified: now,
-    changeFrequency: "weekly",
-    priority: 0.6,
+    lastModified: latestUpdatedAt(articles.filter((a) => a.categorySlug === c.slug)),
   }));
 
   const journalDestPages: MetadataRoute.Sitemap = getEnabledJournalDestinations().map((d) => ({
     url: `${SITE}/journal/destination/${d.slug}`,
-    lastModified: now,
-    changeFrequency: "weekly",
-    priority: 0.6,
+    lastModified: latestUpdatedAt(articles.filter((a) => a.destinationSlug === d.slug)),
   }));
 
-  const journalArticlePages: MetadataRoute.Sitemap = getPublishedArticles().map((a) => ({
+  const journalArticlePages: MetadataRoute.Sitemap = articles.map((a) => ({
     url: `${SITE}/journal/${a.slug}`,
     lastModified: a.updatedAt ? new Date(a.updatedAt) : now,
-    changeFrequency: "weekly",
-    priority: 0.7,
   }));
 
   return [

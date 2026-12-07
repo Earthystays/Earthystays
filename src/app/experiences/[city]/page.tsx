@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import Link from "next/link";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { BreadcrumbJsonLd } from "@/components/jsonld-breadcrumb";
@@ -10,6 +10,7 @@ import {
   filterExperiences,
   getExperiencesByCity,
   getExperienceCities,
+  getPublishedExperienceBySlug,
   experienceHref,
   type ExperienceFilters as EF,
 } from "@/lib/data/experiences";
@@ -52,7 +53,15 @@ export default async function CityExperiencesPage({
 
   const cityExperiences = getExperiencesByCity(city);
   const cityMeta = getExperienceCities().find((c) => c.slug === city);
-  if (cityExperiences.length === 0 && !cityMeta) notFound();
+  if (cityExperiences.length === 0 && !cityMeta) {
+    // Pre-restructure URLs were flat: /experiences/<slug>, with no city
+    // segment. If this "city" is actually a legacy experience slug, 301 to
+    // its real nested URL instead of 404ing — these were stale 404s in the
+    // Dec 2026 Search Console audit.
+    const legacy = getPublishedExperienceBySlug(city);
+    if (legacy) permanentRedirect(experienceHref(legacy));
+    notFound();
+  }
 
   const cityName = cityMeta?.name ?? cityExperiences[0]?.city ?? city;
   const categories = getCategories().filter((c) =>

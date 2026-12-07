@@ -71,6 +71,14 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       title,
       description,
     },
+    // Without this, Twitter/X cards fall back to the sitewide
+    // twitter-image.jpg convention file instead of the villa's own photo.
+    twitter: {
+      card: "summary_large_image",
+      ...(villa.images[0] ? { images: [villa.images[0].src] } : {}),
+      title,
+      description,
+    },
   };
 }
 

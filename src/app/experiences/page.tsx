@@ -17,6 +17,7 @@ export const metadata: Metadata = {
   title: "Experiences",
   description:
     "Handpicked, host-led experiences across Goa — heritage food walks, sunset cruises, spice trails, cooking classes and more. Curated by Earthy Stays.",
+  alternates: { canonical: "/experiences" },
 };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;

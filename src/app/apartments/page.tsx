@@ -15,9 +15,13 @@ import { SortDropdown } from "@/components/sort-dropdown";
 import { getCurrentUser } from "@/lib/session";
 
 export const metadata: Metadata = {
-  title: "Serviced Apartments & City Stays in India | Earthy Stays",
+  // No "| Earthy Stays" here — the root layout's "%s · Earthy Stays" title
+  // template adds it. Including it here was producing "... · Earthy Stays
+  // · Earthy Stays" on this page.
+  title: "Serviced Apartments & City Stays in India",
   description:
     "Handpicked serviced apartments and city flats — fully furnished, hassle-free check-in, and dedicated support throughout your stay. Browse by city, price, and amenities.",
+  alternates: { canonical: "/apartments" },
 };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -81,6 +85,7 @@ export default async function ApartmentsPage({
           ...(cityLabel ? [{ label: cityLabel }] : []),
         ]}
       />
+      <h1 className="sr-only">Serviced Apartments & City Stays in India</h1>
       <div className="mt-4 flex items-center justify-end gap-2">
         <MobileFiltersDrawer
           amenities={amenities}

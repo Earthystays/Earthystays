@@ -30,8 +30,12 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const dest = getStateBySlug(slug);
   if (!dest) return { title: "Not found" };
   return {
-    title: `Villas in ${dest.name}`,
-    description: dest.blurb,
+    // Keyword-led, state name up front. `dest.blurb` (~60 chars) is too
+    // thin for a description — `dest.description` is the long-form brand
+    // copy already written for this state, so no new content is invented.
+    title: `${dest.name} Villas – Private Pools & Full Staff`,
+    description: dest.description,
+    alternates: { canonical: `/locations/${dest.slug}` },
   };
 }
 

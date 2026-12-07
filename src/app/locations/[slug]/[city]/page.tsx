@@ -25,10 +25,17 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { slug, city } = await params;
   const found = getCityInState(slug, city);
   if (!found) return { title: "Not found" };
+  const { state, city: cityData } = found;
+  const count = getVillasByCity(state.slug, cityData.slug).length;
+  const stayWord = count === 1 ? "stay" : "stays";
   return {
-    title: `${found.city.name}, ${found.state.name}`,
-    description: found.city.blurb,
-    openGraph: { images: [found.city.image.src] },
+    title: `Villas & Apartments in ${cityData.name}, ${state.name}`,
+    // `cityData.blurb` is real editorial copy but only ~60 chars on its
+    // own — padded out with the actual listing count rather than invented
+    // neighbourhood detail (no longer-form city description exists yet).
+    description: `${cityData.blurb} Browse ${count} handpicked ${stayWord} in ${cityData.name}, ${state.name} — private pools, local hosts, and easy direct booking with Earthy Stays.`,
+    alternates: { canonical: `/locations/${state.slug}/${cityData.slug}` },
+    openGraph: { images: [cityData.image.src] },
   };
 }
 

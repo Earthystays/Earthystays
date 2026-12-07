@@ -85,9 +85,18 @@ export function HeroSlider({ slides }: { slides: HeroSlide[] }) {
                 {s.eyebrow}
               </p>
             )}
-            <h1 className="mt-3 max-w-3xl font-display text-3xl leading-[1.1] sm:text-4xl md:text-5xl lg:text-[56px]">
-              {s.title}
-            </h1>
+            {/* Every slide renders into the DOM at once (opacity/aria-hidden
+                toggle which one shows) so only slide 0 may be an H1 — the
+                rest become H2s or the page ships with N H1s. */}
+            {idx === 0 ? (
+              <h1 className="mt-3 max-w-3xl font-display text-3xl leading-[1.1] sm:text-4xl md:text-5xl lg:text-[56px]">
+                {s.title}
+              </h1>
+            ) : (
+              <h2 className="mt-3 max-w-3xl font-display text-3xl leading-[1.1] sm:text-4xl md:text-5xl lg:text-[56px]">
+                {s.title}
+              </h2>
+            )}
             {s.subtitle && (
               <p className="mt-4 max-w-xl text-base text-white/85 sm:text-lg">
                 {s.subtitle}

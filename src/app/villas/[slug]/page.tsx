@@ -1,5 +1,6 @@
 import { notFound, permanentRedirect } from "next/navigation";
 import type { Metadata } from "next";
+import type { Villa } from "@/lib/types";
 import { Star, Users, BedDouble, Bath, MapPin, ChefHat, Utensils, ChevronDown, FileText } from "lucide-react";
 import { LocationMap } from "@/components/location-map";
 import { VillaGallery } from "@/components/villa-gallery";
@@ -57,16 +58,68 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { slug } = await params;
   const villa = getVillaBySlug(slug);
   if (!villa) return { title: "Villa not found" };
+
+  const title = buildVillaTitle(villa);
+  const description = buildVillaDescription(villa);
+
   return {
-    title: villa.name,
-    description: villa.tagline,
+    title: { absolute: title },
+    description,
     alternates: { canonical: `/villas/${villa.slug}` },
     openGraph: {
       ...(villa.images[0] ? { images: [villa.images[0].src] } : {}),
-      title: villa.name,
-      description: villa.tagline,
+      title,
+      description,
     },
   };
+}
+
+/**
+ * "{Name} – {N}BHK {Villa|Apartment} in {Area}, {State} | Earthy Stays".
+ * Uses `title: { absolute }` in generateMetadata to bypass the root layout's
+ * "%s · Earthy Stays" template — this string already carries the full brand
+ * suffix, so going through the template would double it up.
+ */
+function buildVillaTitle(villa: Villa): string {
+  const propertyWord = villa.type === "apartment" ? "Apartment" : "Villa";
+  const state = villa.state ?? getStateBySlug(villa.destinationSlug)?.name;
+  const area = villa.city ?? state;
+  const place = area && state && area !== state ? `${area}, ${state}` : area ?? state ?? "India";
+  return `${villa.name} – ${villa.bedrooms}BHK ${propertyWord} in ${place} | Earthy Stays`;
+}
+
+/**
+ * Built only from fields actually on the record (bedrooms, guests, area,
+ * pool, staff, a nearby landmark) — never invented. Pool/staff mentions are
+ * dropped entirely when the amenity list doesn't support them, so length
+ * varies a little by property rather than padding with filler.
+ */
+function buildVillaDescription(villa: Villa): string {
+  const propertyWord = villa.type === "apartment" ? "apartment" : "villa";
+  const state = villa.state ?? getStateBySlug(villa.destinationSlug)?.name;
+  const area = villa.city ?? state ?? "India";
+  const amenities = (villa.amenities ?? []).map((a) => a.toLowerCase());
+  const hasPrivatePool = amenities.some((a) => a.includes("private pool"));
+  const hasAnyPool = hasPrivatePool || amenities.some((a) => a.includes("pool"));
+  const hasStaff =
+    villa.meals?.preset === "chef-included" ||
+    amenities.some((a) => a.includes("staff") || a.includes("butler") || a.includes("housekeeping"));
+  const landmark =
+    villa.locationNote && villa.locationNote.toLowerCase() !== area.toLowerCase()
+      ? villa.locationNote.replace(/^\w/, (c) => c.toUpperCase())
+      : undefined;
+
+  const poolPhrase = hasPrivatePool ? "a private pool" : hasAnyPool ? "a shared pool" : undefined;
+
+  const bits = [`${villa.bedrooms}-bedroom ${propertyWord} in ${area}`];
+  const withBits = [`sleeps up to ${villa.maxGuests} guests`];
+  if (poolPhrase) withBits.push(poolPhrase);
+  if (hasStaff) withBits.push("dedicated staff");
+  bits.push(withBits.join(", "));
+
+  let description = `${bits.join(" — ")}.`;
+  description += landmark ? ` Moments from ${landmark}, direct with Earthy Stays.` : " Book direct with Earthy Stays.";
+  return description;
 }
 
 /**

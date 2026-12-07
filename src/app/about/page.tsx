@@ -5,6 +5,7 @@ export const metadata: Metadata = {
   title: "About us",
   description:
     "Earthy Stays — a Goa-born hospitality brand for thoughtfully curated, community-driven stays.",
+  alternates: { canonical: "/about" },
 };
 
 export default function AboutPage() {

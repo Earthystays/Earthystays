@@ -18,6 +18,7 @@ export const metadata: Metadata = {
   title: "Luxury Villas for Rent in India | Private Pools & Full Staff",
   description:
     "Handpicked luxury villas across Goa, Maharashtra, Rajasthan and beyond — private pools, full staff, and 24/7 support. Filter by price, rooms, and amenities to find your stay.",
+  alternates: { canonical: "/villas" },
 };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -103,6 +104,7 @@ export default async function VillasPage({ searchParams }: { searchParams: Searc
           ...(cityLabel ? [{ label: cityLabel }] : [{ label: "All villas" }]),
         ]}
       />
+      <h1 className="sr-only">Luxury Villas for Rent in India</h1>
       <div className="mt-4 flex items-center justify-end gap-2">
         <MobileFiltersDrawer
           amenities={amenities}

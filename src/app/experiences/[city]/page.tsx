@@ -28,9 +28,12 @@ export async function generateMetadata({
   const { city } = await params;
   const match = getExperienceCities().find((c) => c.slug === city);
   const name = match?.name ?? city;
+  const count = getExperiencesByCity(city).length;
+  const experienceWord = count === 1 ? "experience" : "experiences";
   return {
-    title: `Experiences in ${name}`,
-    description: `Host-led experiences in ${name} — curated by Earthy Stays.`,
+    title: `Experiences in ${name} | Host-Led Tours & Activities`,
+    description: `${count} host-led ${experienceWord} in ${name} — heritage walks, food trails, sunset cruises and more, booked direct with local hosts curated by Earthy Stays.`,
+    alternates: { canonical: `/experiences/${city}` },
   };
 }
 
@@ -98,17 +101,20 @@ export default async function CityExperiencesPage({
       </div>
 
       {results.length > 0 ? (
-        <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {results.map((e) => (
-            <ExperienceCard
-              key={e.slug}
-              experience={e}
-              categoryName={catName(e.category)}
-              loggedIn={!!user}
-              inWishlist={wishlist.has(e.slug)}
-            />
-          ))}
-        </div>
+        <>
+          <h2 className="sr-only">Available experiences in {cityName}</h2>
+          <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {results.map((e) => (
+              <ExperienceCard
+                key={e.slug}
+                experience={e}
+                categoryName={catName(e.category)}
+                loggedIn={!!user}
+                inWishlist={wishlist.has(e.slug)}
+              />
+            ))}
+          </div>
+        </>
       ) : (
         <div className="mt-10 rounded-2xl border border-dashed border-border/70 p-12 text-center">
           <p className="font-display text-2xl">Nothing matches those filters</p>

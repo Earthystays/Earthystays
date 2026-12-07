@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import type { Metadata } from "next";
 import { HeroSlider } from "@/components/hero-slider";
 import { SearchBar } from "@/components/search-bar";
 import { SectionHeader } from "@/components/section-header";
@@ -29,6 +30,10 @@ import { WhyEarthyStays } from "@/components/why-earthy-stays";
 import { BrandVideoSection } from "@/components/brand-video-section";
 import { FeaturedDestinationsStrip } from "@/components/featured-destinations-strip";
 import { getBrandVideo } from "@/lib/data/brand-video";
+
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+};
 
 export default async function HomePage() {
   const featured = getFeaturedVillas();

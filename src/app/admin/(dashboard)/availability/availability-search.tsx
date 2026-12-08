@@ -53,7 +53,7 @@ export function AvailabilitySearch({ propertyTypes }: { propertyTypes: string[] 
   const [datesOpen, setDatesOpen] = useState(false);
   const [adults, setAdults] = useState(2);
   const [children, setChildren] = useState(0);
-  const [selectedTypes, setSelectedTypes] = useState<string[]>(propertyTypes);
+  const [selectedTypes, setSelectedTypes] = useState<string[]>([]);
   const [typeMenuOpen, setTypeMenuOpen] = useState(false);
   const [results, setResults] = useState<AvailabilitySearchResult[] | null>(null);
   const [loading, setLoading] = useState(false);

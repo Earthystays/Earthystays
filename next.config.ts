@@ -2,16 +2,24 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   images: {
-    // Optimization is ON. It was previously disabled (`unoptimized: true`)
-    // because the optimizer intermittently failed on newly-written
-    // /uploads/* files with "received null". The cause was a non-atomic
-    // fs.writeFile in the upload route: a request landing mid-write read a
-    // short or empty file. Uploads now write to a temp name and rename into
-    // place (see writeFileAtomic in api/admin/upload), which closes that
-    // window — so the optimizer can be trusted again.
-    //
+    // Optimization is OFF (`unoptimized: true`). It was briefly re-enabled
+    // on the theory that atomic writes (writeFileAtomic in api/admin/upload)
+    // had fixed the optimizer's "received null" failures on newly-uploaded
+    // /uploads/* files — that fixed a *different* race (a reader catching a
+    // short/empty file mid-write) but not this one. Reproduced 2026-12-04:
+    // a freshly uploaded file is a valid, complete JPEG on disk and serves
+    // fine as a plain static file, but /_next/image still 400s on it
+    // ("isn't a valid image") until the Node process restarts — the
+    // optimizer's internal local-file lookup doesn't see files written
+    // after the process started. Since uploads are already resized/
+    // recompressed by sharp at upload time (api/admin/upload), the
+    // remaining optimization value is small next to breaking every photo
+    // upload flow in the admin until a manual restart. Leave this off
+    // unless that underlying Next/Turbopack caching behavior is fixed.
+    unoptimized: true,
     // WebP only, deliberately: AVIF encodes far slower and this is a small
-    // shared VPS. WebP already gives most of the saving.
+    // shared VPS. WebP already gives most of the saving. (No effect while
+    // unoptimized is true, kept for if optimization is ever re-enabled.)
     formats: ["image/webp"],
     // Uploaded filenames embed a timestamp + random id and are never
     // rewritten, so a derivative stays valid forever. Cache hard.

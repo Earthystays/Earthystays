@@ -87,8 +87,25 @@ export function PhotoUploader({
 
   function handleFiles(files: FileList | null) {
     if (!files || files.length === 0) return;
+
+    // Drag-and-drop (unlike the file picker, which the `accept` attribute
+    // already filters) can include non-image files if someone drags a
+    // folder — e.g. a video sitting alongside photos. A handful of videos
+    // in one batch can blow past the server's request-size limit and sink
+    // every photo in that same request, so drop non-images here instead of
+    // sending them to the photo endpoint.
+    const allFiles = Array.from(files);
+    const imageFiles = allFiles.filter((f) => f.type.startsWith("image/"));
+    const skipped = allFiles.length - imageFiles.length;
+    if (skipped > 0) {
+      toast.error(
+        `Skipped ${skipped} non-image file${skipped === 1 ? "" : "s"} — videos go in the "Video tour" field below.`,
+      );
+    }
+    if (imageFiles.length === 0) return;
+
     const fd = new FormData();
-    for (const file of Array.from(files)) fd.append("file", file);
+    for (const file of imageFiles) fd.append("file", file);
 
     startUploading(async () => {
       try {

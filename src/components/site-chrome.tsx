@@ -6,6 +6,10 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { WhatsAppFloat } from "@/components/whatsapp-float";
 import type { CityIndexState } from "@/lib/data/villas";
+import { CHRISTMAS_THEME_ENABLED, CHRISTMAS_BANNER_TEXT } from "@/lib/christmas-theme";
+import { ChristmasBanner } from "@/components/christmas/christmas-banner";
+import { FallingSnow } from "@/components/christmas/falling-snow";
+import { PeekingSanta } from "@/components/christmas/peeking-santa";
 
 export function SiteChrome({
   children,
@@ -52,6 +56,7 @@ export function SiteChrome({
       >
         Skip to content
       </a>
+      {CHRISTMAS_THEME_ENABLED && <ChristmasBanner text={CHRISTMAS_BANNER_TEXT} />}
       <SiteHeader
         user={user}
         transparent={isHome}
@@ -65,6 +70,12 @@ export function SiteChrome({
       </main>
       <SiteFooter />
       <WhatsAppFloat />
+      {CHRISTMAS_THEME_ENABLED && (
+        <>
+          <FallingSnow className="z-[35]" />
+          <PeekingSanta className="pointer-events-none fixed z-20 h-24 w-24 bottom-[-22px] left-[-22px] drop-shadow-md lg:h-[120px] lg:w-[120px] lg:bottom-[-30px] lg:left-[-30px]" />
+        </>
+      )}
     </>
   );
 }

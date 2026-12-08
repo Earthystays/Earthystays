@@ -23,6 +23,8 @@ import { CallbackModal } from "@/components/callback-modal";
 import { trackWhatsAppClick } from "@/lib/track-whatsapp";
 import { track } from "@/lib/analytics";
 import type { CityIndexState } from "@/lib/data/villas";
+import { CHRISTMAS_THEME_ENABLED } from "@/lib/christmas-theme";
+import { SantaHat } from "@/components/christmas/santa-hat";
 
 const DISCOVER_GROUP = [
   { href: "/collections", label: "Collections" },
@@ -171,7 +173,7 @@ export function SiteHeader({
       }`}
     >
       <div className="container-page flex h-20 items-center justify-between gap-6">
-        <Link href="/" aria-label="Earthy Stays — home" className="flex items-center">
+        <Link href="/" aria-label="Earthy Stays — home" className="relative flex items-center">
           <Image
             src="/brand/logo.png"
             alt="Earthy Stays"
@@ -187,6 +189,14 @@ export function SiteHeader({
               isOverlay ? "brightness-0 invert" : ""
             }`}
           />
+          {CHRISTMAS_THEME_ENABLED && (
+            // Sized/positioned as % of the logo image itself, so it tracks
+            // the mark (the diamond "S") regardless of breakpoint — the
+            // logo has a lot of transparent padding above the mark, so a
+            // fixed top-0 offset floats detached from it; this anchors the
+            // hat's brim right at the mark's top edge instead.
+            <SantaHat className="pointer-events-none absolute left-[8%] top-[27%] h-[17%] w-[20%] -rotate-[10deg]" />
+          )}
         </Link>
 
         <nav className="hidden md:flex items-center gap-9 lg:gap-10">

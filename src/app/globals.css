@@ -535,6 +535,30 @@
   }
 }
 
+/* ----------------------------------------------------------
+   Seasonal (Christmas) decoration — falling snow. Toggle lives
+   in src/lib/christmas-theme.ts. Each flake drifts sideways by
+   its own --snow-drift custom property (set inline per-flake).
+   ---------------------------------------------------------- */
+@keyframes christmas-snow-fall {
+  from {
+    transform: translateY(-10vh) translateX(0);
+  }
+  to {
+    transform: translateY(110vh) translateX(var(--snow-drift, 16px));
+  }
+}
+.christmas-snowflake {
+  animation: christmas-snow-fall linear infinite;
+  will-change: transform;
+}
+@media (prefers-reduced-motion: reduce) {
+  .christmas-snowflake {
+    animation: none;
+    opacity: 0.25;
+  }
+}
+
 /* ============================================================================
    EARTHY STAYS ADMIN — TYPOGRAPHY SYSTEM
    Premium luxury-hospitality OS. DM Serif Display as an editorial accent

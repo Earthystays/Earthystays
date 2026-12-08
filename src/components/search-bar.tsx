@@ -15,6 +15,9 @@ import type { Destination } from "@/lib/types";
 import { SingleDatePicker } from "@/components/single-date-picker";
 import { GuestsPicker, DEFAULT_GUESTS, type Guests } from "@/components/guests-picker";
 import { track } from "@/lib/analytics";
+import { CHRISTMAS_THEME_ENABLED } from "@/lib/christmas-theme";
+import { SnowIcicleBorder } from "@/components/christmas/snow-icicle-border";
+import { SnowmanDecoration } from "@/components/christmas/snowman-decoration";
 
 type DateRange = { from?: Date; to?: Date };
 
@@ -152,20 +155,31 @@ export function SearchBar({
   return (
     <div className="container-page">
       {/* MOBILE — slim pill trigger opens the search sheet */}
-      <button
-        type="button"
-        onClick={() => setSheetOpen(true)}
-        className="flex w-full items-center gap-3 rounded-full border border-border bg-card px-5 py-4 text-left shadow-xl transition-colors hover:bg-muted/40 md:hidden"
-        aria-label="Open search"
-      >
-        <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
-        <span className="truncate text-[15px] text-muted-foreground">
-          Search villas, apartments, locations…
-        </span>
-      </button>
+      <div className="relative md:hidden">
+        {CHRISTMAS_THEME_ENABLED && (
+          <SnowIcicleBorder className="pointer-events-none absolute left-0 h-[48px] w-full top-[-18px]" />
+        )}
+        <button
+          type="button"
+          onClick={() => setSheetOpen(true)}
+          className="flex w-full items-center gap-3 rounded-full border border-border bg-card px-5 py-4 text-left shadow-xl transition-colors hover:bg-muted/40"
+          aria-label="Open search"
+        >
+          <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
+          <span className="truncate text-[15px] text-muted-foreground">
+            Search villas, apartments, locations…
+          </span>
+        </button>
+      </div>
 
       {/* DESKTOP — inline horizontal card */}
-      <div className="hidden overflow-visible rounded-2xl border border-border/60 bg-card shadow-2xl md:block">
+      <div className="relative hidden overflow-visible rounded-2xl border border-border/60 bg-card shadow-2xl md:block">
+        {CHRISTMAS_THEME_ENABLED && (
+          <>
+            <SnowIcicleBorder className="pointer-events-none absolute left-0 h-[80px] w-full top-[-30px]" />
+            <SnowmanDecoration className="pointer-events-none absolute -bottom-8 right-[-56px] hidden h-20 w-16 lg:block xl:right-[-64px] xl:h-24 xl:w-20" />
+          </>
+        )}
         <form
           onSubmit={submit}
           className="grid grid-cols-1 divide-y divide-border/60 md:grid-cols-[1.5fr_1fr_1fr_1.1fr_auto] md:divide-x md:divide-y-0"

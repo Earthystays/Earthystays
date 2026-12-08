@@ -24,7 +24,6 @@ import { trackWhatsAppClick } from "@/lib/track-whatsapp";
 import { track } from "@/lib/analytics";
 import type { CityIndexState } from "@/lib/data/villas";
 import { CHRISTMAS_THEME_ENABLED } from "@/lib/christmas-theme";
-import { SantaHat } from "@/components/christmas/santa-hat";
 
 const DISCOVER_GROUP = [
   { href: "/collections", label: "Collections" },
@@ -195,7 +194,14 @@ export function SiteHeader({
             // logo has a lot of transparent padding above the mark, so a
             // fixed top-0 offset floats detached from it; this anchors the
             // hat's brim right at the mark's top edge instead.
-            <SantaHat className="pointer-events-none absolute left-[8%] top-[27%] h-[17%] w-[20%] -rotate-[10deg]" />
+            <Image
+              src="/christmas/santa-hat.png"
+              alt=""
+              aria-hidden="true"
+              width={700}
+              height={489}
+              className="pointer-events-none absolute left-[1%] top-[18%] h-auto w-[34%] -rotate-[8deg] select-none"
+            />
           )}
         </Link>
 

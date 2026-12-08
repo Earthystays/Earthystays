@@ -559,41 +559,6 @@
   }
 }
 
-/* ----------------------------------------------------------
-   Seasonal (Christmas) decoration — the peeking Santa's waving
-   arm. transform-origin is a percentage of fill-box (this
-   element's own bounding box) — fill-box is the CSS Transforms
-   spec default and the most reliably supported reference box
-   for SVG across browsers (view-box support has historically
-   been patchier, e.g. older Safari), so it's set explicitly
-   rather than left to differing browser defaults.
-   ---------------------------------------------------------- */
-@keyframes santa-wave {
-  0%,
-  100% {
-    transform: rotate(0deg);
-  }
-  25% {
-    transform: rotate(32deg);
-  }
-  50% {
-    transform: rotate(-10deg);
-  }
-  75% {
-    transform: rotate(28deg);
-  }
-}
-.peeking-santa-arm {
-  animation: santa-wave 1.4s ease-in-out infinite;
-  transform-box: fill-box;
-  transform-origin: 69.8% 85.7%;
-  /* Deliberately NOT guarded by prefers-reduced-motion like the other
-     christmas decorations above — this is a small, low-amplitude hand
-     wave (not a vestibular-trigger-scale motion), and the owner
-     specifically wants it always visible regardless of OS/browser
-     accessibility settings. */
-}
-
 /* ============================================================================
    EARTHY STAYS ADMIN — TYPOGRAPHY SYSTEM
    Premium luxury-hospitality OS. DM Serif Display as an editorial accent

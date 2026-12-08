@@ -61,13 +61,17 @@ export function PeekingSanta({ className }: { className?: string }) {
         <path d="M112 20 L120 46 M134 18 L136 46 M150 24 L146 46" stroke="#D4A64D" strokeWidth="3.4" strokeLinecap="round" />
       </g>
 
-      {/* arm reaching up toward the sack strap */}
-      <path
-        d="M78 170 C64 158 58 134 68 114 C74 102 88 100 92 110 C96 120 88 126 82 134 C74 146 80 162 94 170 Z"
-        fill="url(#santaCoat)"
-      />
-      <path d="M68 114 C72 106 82 102 90 108" stroke="#E7645A" strokeWidth="4" strokeLinecap="round" fill="none" opacity="0.5" />
-      <circle cx="66" cy="113" r="13" fill="url(#santaFur)" />
+      {/* waving arm — rotates about the shoulder joint, see .peeking-santa-arm
+          in globals.css. Pivot sits at the base where the arm tucks into the
+          body, so the hand sweeps while the shoulder stays put. */}
+      <g className="peeking-santa-arm" style={{ transformOrigin: "83px 160px" }}>
+        <path
+          d="M78 170 C64 158 58 134 68 114 C74 102 88 100 92 110 C96 120 88 126 82 134 C74 146 80 162 94 170 Z"
+          fill="url(#santaCoat)"
+        />
+        <path d="M68 114 C72 106 82 102 90 108" stroke="#E7645A" strokeWidth="4" strokeLinecap="round" fill="none" opacity="0.5" />
+        <circle cx="66" cy="113" r="13" fill="url(#santaFur)" />
+      </g>
 
       {/* body / coat */}
       <path

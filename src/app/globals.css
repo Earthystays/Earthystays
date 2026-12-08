@@ -559,6 +559,42 @@
   }
 }
 
+/* ----------------------------------------------------------
+   Seasonal (Christmas) decoration — the peeking Santa's waving
+   arm. Rotates about the shoulder (transform-origin set inline
+   on the <g>, in viewBox units) so only the hand/forearm sweeps.
+   ---------------------------------------------------------- */
+@keyframes santa-wave {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  20% {
+    transform: rotate(16deg);
+  }
+  40% {
+    transform: rotate(-4deg);
+  }
+  60% {
+    transform: rotate(14deg);
+  }
+  80% {
+    transform: rotate(-2deg);
+  }
+}
+.peeking-santa-arm {
+  animation: santa-wave 2.2s ease-in-out infinite;
+  /* transform-origin (set inline, in viewBox units) must be read against
+     the SVG viewport's own coordinate system, not this group's bounding
+     box, or the pivot drifts away from the shoulder. */
+  transform-box: view-box;
+}
+@media (prefers-reduced-motion: reduce) {
+  .peeking-santa-arm {
+    animation: none;
+  }
+}
+
 /* ============================================================================
    EARTHY STAYS ADMIN — TYPOGRAPHY SYSTEM
    Premium luxury-hospitality OS. DM Serif Display as an editorial accent

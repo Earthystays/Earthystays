@@ -201,16 +201,6 @@ export function SiteHeader({
           >
             Experiences
           </Link>
-          <Link
-            href="/journal"
-            className={`text-base lg:text-lg transition-colors ${
-              isOverlay
-                ? "text-white/95 hover:text-white"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            Journal
-          </Link>
           <DiscoverMenu isOverlay={isOverlay} />
           {SECONDARY_NAV.map((item) => (
             <Link
@@ -376,13 +366,6 @@ export function SiteHeader({
                 className="rounded-md px-3 py-3 text-base hover:bg-muted"
               >
                 Experiences
-              </Link>
-              <Link
-                href="/journal"
-                onClick={() => setOpen(false)}
-                className="rounded-md px-3 py-3 text-base hover:bg-muted"
-              >
-                Journal
               </Link>
               <div className="px-3 pb-1 pt-4 text-[10px] uppercase tracking-[0.18em] text-muted-foreground/80">
                 Discover

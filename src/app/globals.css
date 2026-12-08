@@ -569,21 +569,18 @@
   100% {
     transform: rotate(0deg);
   }
-  20% {
-    transform: rotate(16deg);
+  25% {
+    transform: rotate(32deg);
   }
-  40% {
-    transform: rotate(-4deg);
+  50% {
+    transform: rotate(-10deg);
   }
-  60% {
-    transform: rotate(14deg);
-  }
-  80% {
-    transform: rotate(-2deg);
+  75% {
+    transform: rotate(28deg);
   }
 }
 .peeking-santa-arm {
-  animation: santa-wave 2.2s ease-in-out infinite;
+  animation: santa-wave 1.4s ease-in-out infinite;
   /* transform-origin (set inline, in viewBox units) must be read against
      the SVG viewport's own coordinate system, not this group's bounding
      box, or the pivot drifts away from the shoulder. */

@@ -16,6 +16,7 @@ import { destinations } from "@/lib/data/locations";
 import { SortDropdown } from "@/components/sort-dropdown";
 import { getCurrentUser } from "@/lib/session";
 import { propertyPath } from "@/lib/property-url";
+import { PaginationLinks, LISTING_PAGE_SIZE } from "@/components/pagination-links";
 
 export const metadata: Metadata = {
   // No "| Earthy Stays" here — the root layout's "%s · Earthy Stays" title
@@ -66,6 +67,13 @@ export default async function ApartmentsPage({
   const user = await getCurrentUser();
   const wishlist = new Set(user?.wishlist ?? []);
 
+  const page = Math.max(1, readNumber(sp.page) ?? 1);
+  const totalPages = Math.max(1, Math.ceil(results.length / LISTING_PAGE_SIZE));
+  const pageResults = results.slice(
+    (page - 1) * LISTING_PAGE_SIZE,
+    page * LISTING_PAGE_SIZE,
+  );
+
   let cityLabel: string | undefined;
   if (stateSlug || citySlug) {
     const index = getCityIndex("apartment");
@@ -89,7 +97,7 @@ export default async function ApartmentsPage({
         ]}
       />
       <ItemListJsonLd
-        items={results.map((villa) => ({
+        items={pageResults.map((villa) => ({
           name: villa.name,
           url: propertyPath(villa),
           image: villa.images[0]?.src,
@@ -133,7 +141,7 @@ export default async function ApartmentsPage({
             </div>
           ) : (
             <div className="grid gap-5">
-              {results.map((villa, idx) => (
+              {pageResults.map((villa, idx) => (
                 <VillaListItem
                   key={villa.slug}
                   villa={villa}
@@ -144,6 +152,12 @@ export default async function ApartmentsPage({
               ))}
             </div>
           )}
+          <PaginationLinks
+            basePath="/apartments"
+            searchParams={sp}
+            page={page}
+            totalPages={totalPages}
+          />
         </div>
       </div>
 

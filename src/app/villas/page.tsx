@@ -16,6 +16,7 @@ import { destinations } from "@/lib/data/locations";
 import { SortDropdown } from "@/components/sort-dropdown";
 import { getCurrentUser } from "@/lib/session";
 import { propertyPath } from "@/lib/property-url";
+import { PaginationLinks, LISTING_PAGE_SIZE } from "@/components/pagination-links";
 
 export const metadata: Metadata = {
   title: "Luxury Villas for Rent in India | Private Pools & Full Staff",
@@ -84,6 +85,15 @@ export default async function VillasPage({ searchParams }: { searchParams: Searc
   const user = await getCurrentUser();
   const wishlist = new Set(user?.wishlist ?? []);
 
+  // Page weight: /villas was shipping every matching villa's full card
+  // markup in one response (500KB+ of HTML at the full catalog size).
+  const page = Math.max(1, readNumber(sp.page) ?? 1);
+  const totalPages = Math.max(1, Math.ceil(entries.length / LISTING_PAGE_SIZE));
+  const pageEntries = entries.slice(
+    (page - 1) * LISTING_PAGE_SIZE,
+    page * LISTING_PAGE_SIZE,
+  );
+
   // Resolve readable city/state name for the breadcrumb trail
   let cityLabel: string | undefined;
   if (stateSlug || citySlug) {
@@ -108,7 +118,7 @@ export default async function VillasPage({ searchParams }: { searchParams: Searc
     <div className="container-page !max-w-[1600px] py-8 lg:px-8 lg:py-12">
       <BreadcrumbJsonLd items={crumbs} />
       <ItemListJsonLd
-        items={entries.map(({ villa }) => ({
+        items={pageEntries.map(({ villa }) => ({
           name: villa.name,
           url: propertyPath(villa),
           image: villa.images[0]?.src,
@@ -148,7 +158,7 @@ export default async function VillasPage({ searchParams }: { searchParams: Searc
             </div>
           ) : (
             <div className="grid gap-5">
-              {entries.map(({ villa, recommended }, idx) => (
+              {pageEntries.map(({ villa, recommended }, idx) => (
                 <VillaListItem
                   key={villa.slug}
                   villa={villa}
@@ -160,6 +170,12 @@ export default async function VillasPage({ searchParams }: { searchParams: Searc
               ))}
             </div>
           )}
+          <PaginationLinks
+            basePath="/villas"
+            searchParams={sp}
+            page={page}
+            totalPages={totalPages}
+          />
         </div>
       </div>
 

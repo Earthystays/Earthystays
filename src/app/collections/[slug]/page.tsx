@@ -19,6 +19,7 @@ import { SortDropdown } from "@/components/sort-dropdown";
 import { getCurrentUser } from "@/lib/session";
 import { CollectionConnections } from "@/components/connect/collection-connections";
 import { propertyPath } from "@/lib/property-url";
+import { PaginationLinks, LISTING_PAGE_SIZE } from "@/components/pagination-links";
 import {
   destinationsForCollection,
   experiencesForCollection,
@@ -87,6 +88,13 @@ export default async function CollectionPage({ params, searchParams }: PageProps
   const user = await getCurrentUser();
   const wishlist = new Set(user?.wishlist ?? []);
 
+  const page = Math.max(1, readNumber(sp.page) ?? 1);
+  const totalPages = Math.max(1, Math.ceil(villas.length / LISTING_PAGE_SIZE));
+  const pageVillas = villas.slice(
+    (page - 1) * LISTING_PAGE_SIZE,
+    page * LISTING_PAGE_SIZE,
+  );
+
   const crumbs = [
     { label: "Home", href: "/" },
     { label: "Collections", href: "/collections" },
@@ -98,7 +106,7 @@ export default async function CollectionPage({ params, searchParams }: PageProps
     <div className="container-page !max-w-[1600px] py-8 lg:px-8 lg:py-12">
       <BreadcrumbJsonLd items={crumbs} />
       <ItemListJsonLd
-        items={villas.map((villa) => ({
+        items={pageVillas.map((villa) => ({
           name: villa.name,
           url: propertyPath(villa),
           image: villa.images[0]?.src,
@@ -143,7 +151,7 @@ export default async function CollectionPage({ params, searchParams }: PageProps
             </div>
           ) : (
             <div className="grid gap-5">
-              {villas.map((villa, idx) => (
+              {pageVillas.map((villa, idx) => (
                 <VillaListItem
                   key={villa.slug}
                   villa={villa}
@@ -154,6 +162,12 @@ export default async function CollectionPage({ params, searchParams }: PageProps
               ))}
             </div>
           )}
+          <PaginationLinks
+            basePath={`/collections/${col.slug}`}
+            searchParams={sp}
+            page={page}
+            totalPages={totalPages}
+          />
         </div>
       </div>
 

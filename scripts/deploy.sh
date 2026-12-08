@@ -27,7 +27,12 @@ else
 fi
 
 echo "→ Building production bundle..."
-npm run build
+# This VPS has ~1GB RAM. Node's default heap sizing is based on physical
+# memory and undersizes itself on a box this small, so `next build` can hit
+# "JavaScript heap out of memory" mid-build even though several GB of swap
+# are free. Force a larger heap so it builds against swap instead of
+# crashing (reproduced + fixed 2026-12-08).
+NODE_OPTIONS="--max-old-space-size=2048" npm run build
 
 echo "→ Reloading PM2 (zero downtime)..."
 pm2 reload earthystays --update-env

@@ -51,7 +51,7 @@ export function PropertiesTable({ properties }: { properties: AvailabilityProper
                 <td className="px-4 py-3 text-muted-foreground">
                   {p.airbnb_url ? (
                     <a href={p.airbnb_url} target="_blank" rel="noopener noreferrer" className="text-[#5D7050] hover:underline">
-                      {p.airbnb_url.includes("elivaas") ? "Elivaas" : "Airbnb"}
+                      View
                     </a>
                   ) : (
                     "—"

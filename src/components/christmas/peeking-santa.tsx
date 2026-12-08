@@ -61,10 +61,13 @@ export function PeekingSanta({ className }: { className?: string }) {
         <path d="M112 20 L120 46 M134 18 L136 46 M150 24 L146 46" stroke="#D4A64D" strokeWidth="3.4" strokeLinecap="round" />
       </g>
 
-      {/* waving arm — rotates about the shoulder joint, see .peeking-santa-arm
-          in globals.css. Pivot sits at the base where the arm tucks into the
-          body, so the hand sweeps while the shoulder stays put. */}
-      <g className="peeking-santa-arm" style={{ transformOrigin: "83px 160px" }}>
+      {/* waving arm — rotates about the shoulder joint. Pivot is a
+          percentage (69.8%, 85.7%) of the arm's OWN bounding box
+          (fill-box, the CSS spec default reference box — the most
+          reliably supported option across browsers, unlike view-box)
+          corresponding to the shoulder point, so no exotic transform-box
+          value or nested-translate workaround is needed. */}
+      <g className="peeking-santa-arm">
         <path
           d="M78 170 C64 158 58 134 68 114 C74 102 88 100 92 110 C96 120 88 126 82 134 C74 146 80 162 94 170 Z"
           fill="url(#santaCoat)"

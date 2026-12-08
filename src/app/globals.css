@@ -561,8 +561,12 @@
 
 /* ----------------------------------------------------------
    Seasonal (Christmas) decoration — the peeking Santa's waving
-   arm. Rotates about the shoulder (transform-origin set inline
-   on the <g>, in viewBox units) so only the hand/forearm sweeps.
+   arm. transform-origin is a percentage of fill-box (this
+   element's own bounding box) — fill-box is the CSS Transforms
+   spec default and the most reliably supported reference box
+   for SVG across browsers (view-box support has historically
+   been patchier, e.g. older Safari), so it's set explicitly
+   rather than left to differing browser defaults.
    ---------------------------------------------------------- */
 @keyframes santa-wave {
   0%,
@@ -581,10 +585,8 @@
 }
 .peeking-santa-arm {
   animation: santa-wave 1.4s ease-in-out infinite;
-  /* transform-origin (set inline, in viewBox units) must be read against
-     the SVG viewport's own coordinate system, not this group's bounding
-     box, or the pivot drifts away from the shoulder. */
-  transform-box: view-box;
+  transform-box: fill-box;
+  transform-origin: 69.8% 85.7%;
 }
 @media (prefers-reduced-motion: reduce) {
   .peeking-santa-arm {

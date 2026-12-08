@@ -587,11 +587,11 @@
   animation: santa-wave 1.4s ease-in-out infinite;
   transform-box: fill-box;
   transform-origin: 69.8% 85.7%;
-}
-@media (prefers-reduced-motion: reduce) {
-  .peeking-santa-arm {
-    animation: none;
-  }
+  /* Deliberately NOT guarded by prefers-reduced-motion like the other
+     christmas decorations above — this is a small, low-amplitude hand
+     wave (not a vestibular-trigger-scale motion), and the owner
+     specifically wants it always visible regardless of OS/browser
+     accessibility settings. */
 }
 
 /* ============================================================================

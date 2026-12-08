@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
 # Earthy Stays — one-command deploy.
 #
+# PREFER scripts/deploy-fast.sh INSTEAD, run from your local machine.
+# This script builds ON THE VPS, which only has ~1GB RAM — running a
+# build there while the live site serves traffic causes heavy swapping
+# and the live process stalling/504ing or getting OOM-killed (reproduced
+# repeatedly 2026-12-08). deploy-fast.sh builds locally and ships only
+# the finished output, so the VPS never has to build anything. Keep this
+# script only as a fallback for when no machine with a local clone + a
+# working build is available.
+#
 # Run on the VPS from /var/www/earthystays:
 #   ./scripts/deploy.sh
 #

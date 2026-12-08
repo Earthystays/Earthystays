@@ -43,6 +43,7 @@ const STATUS_LABEL: Record<AvailabilitySearchResult["status"], string> = {
 };
 const SOURCE_LABEL: Record<AvailabilitySearchResult["source"], string> = {
   live: "Live",
+  "live-price": "Live price (Elivaas)",
   manual: "Manual",
   error: "Manual (fallback)",
 };

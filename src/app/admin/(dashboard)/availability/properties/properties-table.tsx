@@ -4,8 +4,11 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { DeleteButton } from "./delete-button";
 import type { AvailabilityProperty } from "@/lib/data/availability-desk";
+import type { SiteListingMatch } from "@/lib/availability-site-match";
 
-export function PropertiesTable({ properties }: { properties: AvailabilityProperty[] }) {
+type Row = AvailabilityProperty & { siteListing: SiteListingMatch | null };
+
+export function PropertiesTable({ properties }: { properties: Row[] }) {
   const [query, setQuery] = useState("");
 
   const filtered = useMemo(() => {
@@ -37,6 +40,7 @@ export function PropertiesTable({ properties }: { properties: AvailabilityProper
               <th className="px-4 py-3 text-left font-medium">Type</th>
               <th className="px-4 py-3 text-left font-medium">Max Guests</th>
               <th className="px-4 py-3 text-left font-medium">Listing</th>
+              <th className="px-4 py-3 text-left font-medium">Website</th>
               <th className="px-4 py-3 text-left font-medium">Status</th>
               <th className="px-4 py-3 text-left font-medium"></th>
             </tr>
@@ -53,6 +57,20 @@ export function PropertiesTable({ properties }: { properties: AvailabilityProper
                     <a href={p.airbnb_url} target="_blank" rel="noopener noreferrer" className="text-[#5D7050] hover:underline">
                       View
                     </a>
+                  ) : (
+                    "—"
+                  )}
+                </td>
+                <td className="px-4 py-3 text-muted-foreground">
+                  {p.siteListing ? (
+                    <Link
+                      href={`/villas/${p.siteListing.slug}`}
+                      target="_blank"
+                      className="text-[#5D7050] hover:underline"
+                      title={p.siteListing.name}
+                    >
+                      View listing
+                    </Link>
                   ) : (
                     "—"
                   )}
@@ -76,7 +94,7 @@ export function PropertiesTable({ properties }: { properties: AvailabilityProper
             ))}
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">
+                <td colSpan={8} className="px-4 py-8 text-center text-muted-foreground">
                   {properties.length === 0 ? (
                     <>
                       No properties yet.{" "}

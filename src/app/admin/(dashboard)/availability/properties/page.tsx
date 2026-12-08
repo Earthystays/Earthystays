@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { fetchAvailabilityProperties } from "@/lib/data/availability-desk";
+import { buildSiteListingMatcher } from "@/lib/availability-site-match";
 import { PropertiesTable } from "./properties-table";
 
 export const metadata = { title: "Properties · Availability · Admin" };
@@ -7,7 +8,10 @@ export const dynamic = "force-dynamic";
 
 export default async function AvailabilityPropertiesPage() {
   const properties = await fetchAvailabilityProperties();
-  const sorted = [...properties].sort((a, b) => a.name.localeCompare(b.name));
+  const matchSiteListing = buildSiteListingMatcher();
+  const sorted = [...properties]
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((p) => ({ ...p, siteListing: matchSiteListing(p) }));
 
   return (
     <div>

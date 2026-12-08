@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { fetchAvailabilityProperties, isAvailabilityDeskConfigured } from "@/lib/data/availability-desk";
 import { AvailabilitySearch } from "./availability-search";
 
@@ -16,12 +17,20 @@ export default async function AdminAvailabilityPage() {
 
   return (
     <div>
-      <header>
-        <h1 className="admin-page-title">Availability &amp; Pricing</h1>
-        <p className="admin-subtitle mt-3 max-w-2xl">
-          Search every Airbnb-listed property at once for live availability and pricing — pulled
-          live from each listing, same data as the separate Availability Desk tool.
-        </p>
+      <header className="flex items-start justify-between gap-4">
+        <div>
+          <h1 className="admin-page-title">Availability &amp; Pricing</h1>
+          <p className="admin-subtitle mt-3 max-w-2xl">
+            Search every Airbnb-listed property at once for live availability and pricing — pulled
+            live from each listing, same data as the separate Availability Desk tool.
+          </p>
+        </div>
+        <Link
+          href="/admin/availability/properties"
+          className="shrink-0 rounded-lg border border-border bg-background px-4 py-2 text-sm font-medium text-foreground hover:bg-muted"
+        >
+          Manage Properties
+        </Link>
       </header>
 
       {!configured ? (

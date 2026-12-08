@@ -60,6 +60,81 @@ export async function fetchAvailabilityProperties(): Promise<AvailabilityPropert
   return data.properties ?? [];
 }
 
+export interface AvailabilityPropertyInput {
+  name: string;
+  code: string;
+  property_type: string;
+  max_guests: number;
+  host_name?: string | null;
+  location?: string | null;
+  airbnb_url?: string | null;
+  active?: number;
+}
+
+type ApiResult<T> = { ok: true; data: T } | { ok: false; error: string };
+
+async function serviceFetch<T>(path: string, init?: RequestInit): Promise<ApiResult<T>> {
+  const cfg = config();
+  if (!cfg) return { ok: false, error: "Availability Desk integration is not configured (AVAILABILITY_API_URL/SECRET)." };
+
+  try {
+    const res = await fetch(`${cfg.url}${path}`, {
+      ...init,
+      headers: {
+        "content-type": "application/json",
+        "x-service-secret": cfg.secret,
+        ...(init?.headers || {}),
+      },
+      cache: "no-store",
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return { ok: false, error: body.error || `Availability Desk responded with HTTP ${res.status}` };
+    }
+    return { ok: true, data: body as T };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Failed to reach the Availability Desk" };
+  }
+}
+
+export async function fetchAvailabilityProperty(
+  id: number | string
+): Promise<ApiResult<{ property: AvailabilityProperty }>> {
+  return serviceFetch(`/api/service/properties/${id}`);
+}
+
+export async function createAvailabilityProperty(
+  input: AvailabilityPropertyInput
+): Promise<ApiResult<{ property: AvailabilityProperty }>> {
+  return serviceFetch("/api/service/properties", { method: "POST", body: JSON.stringify(input) });
+}
+
+export async function updateAvailabilityProperty(
+  id: number | string,
+  input: AvailabilityPropertyInput
+): Promise<ApiResult<{ property: AvailabilityProperty }>> {
+  return serviceFetch(`/api/service/properties/${id}`, { method: "PUT", body: JSON.stringify(input) });
+}
+
+export async function deleteAvailabilityProperty(id: number | string): Promise<ApiResult<{ ok: true }>> {
+  return serviceFetch(`/api/service/properties/${id}`, { method: "DELETE" });
+}
+
+export interface ManualAvailabilityInput {
+  property_id: number;
+  start_date: string;
+  end_date: string;
+  available: boolean;
+  price?: number | null;
+  currency?: string;
+}
+
+export async function setManualAvailability(
+  input: ManualAvailabilityInput
+): Promise<ApiResult<{ ok: true; datesUpdated: number }>> {
+  return serviceFetch("/api/service/availability", { method: "POST", body: JSON.stringify(input) });
+}
+
 export async function searchAvailability(
   params: AvailabilitySearchParams
 ): Promise<{ results: AvailabilitySearchResult[]; nights: number } | { error: string }> {

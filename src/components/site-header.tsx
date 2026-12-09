@@ -23,6 +23,7 @@ import { CallbackModal } from "@/components/callback-modal";
 import { trackWhatsAppClick } from "@/lib/track-whatsapp";
 import { track } from "@/lib/analytics";
 import type { CityIndexState } from "@/lib/data/villas";
+import type { TopCityForState } from "@/lib/data/locations";
 import { CHRISTMAS_THEME_ENABLED } from "@/lib/christmas-theme";
 
 const DISCOVER_GROUP = [
@@ -135,7 +136,7 @@ export function SiteHeader({
   transparent = false,
   villaStates = [],
   apartmentStates = [],
-  topCityHrefByState = {},
+  topCityByState = {},
   showHotels = false,
   showHostels = false,
 }: {
@@ -143,7 +144,7 @@ export function SiteHeader({
   transparent?: boolean;
   villaStates?: CityIndexState[];
   apartmentStates?: CityIndexState[];
-  topCityHrefByState?: Record<string, string>;
+  topCityByState?: Record<string, TopCityForState>;
   showHotels?: boolean;
   showHostels?: boolean;
 }) {
@@ -212,7 +213,7 @@ export function SiteHeader({
             isOverlay={isOverlay}
             showHotels={showHotels}
             showHostels={showHostels}
-            topCityHrefByState={topCityHrefByState}
+            topCityByState={topCityByState}
           />
           <Link
             href="/experiences"

@@ -24,6 +24,7 @@ import {
   DropdownMenuTrigger,
   DropdownMenuContent,
 } from "@/components/ui/dropdown-menu";
+import type { TopCityForState } from "@/lib/data/locations";
 
 type StayLink = {
   label: string;
@@ -96,14 +97,14 @@ export function StayMenu({
   isOverlay,
   showHotels = false,
   showHostels = false,
-  topCityHrefByState = {},
+  topCityByState = {},
 }: {
   isOverlay: boolean;
   showHotels?: boolean;
   showHostels?: boolean;
-  /** State slug → that state's top-city href, so "By Destination" entries
-   *  route straight to a city's listing instead of the whole state's. */
-  topCityHrefByState?: Record<string, string>;
+  /** State slug → that state's top city, so "By Destination" entries both
+   *  read as and route straight to a specific city instead of the state. */
+  topCityByState?: Record<string, TopCityForState>;
 }) {
   const [open, setOpen] = useState(false);
   // Drop the Hotels / Hostels links until at least one such property is live.
@@ -115,11 +116,10 @@ export function StayMenu({
           (l.href !== "/hotels" || showHotels) &&
           (l.href !== "/hostels" || showHostels),
       )
-      .map((l) =>
-        l.stateSlug && topCityHrefByState[l.stateSlug]
-          ? { ...l, href: topCityHrefByState[l.stateSlug] }
-          : l,
-      ),
+      .map((l) => {
+        const topCity = l.stateSlug ? topCityByState[l.stateSlug] : undefined;
+        return topCity ? { ...l, label: topCity.name, href: topCity.href } : l;
+      }),
   }));
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>

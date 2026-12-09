@@ -4,6 +4,7 @@ import { BookOpen, MapPin, Sparkles } from "lucide-react";
 import type { Experience } from "@/lib/types";
 import type { JournalArticle } from "@/lib/journal/types";
 import { experienceHref } from "@/lib/data/experiences";
+import type { TopCityForState } from "@/lib/data/locations";
 
 /**
  * Turns a collection page from a filtered list into a merchandising page:
@@ -18,15 +19,17 @@ export function CollectionConnections({
   experiences,
   articles,
   collectionName,
-  topCityHrefByState = {},
+  topCityByState = {},
 }: {
   destinations: { slug: string; name: string; count: number }[];
   experiences: Experience[];
   articles: JournalArticle[];
   collectionName: string;
-  /** State slug → that state's top-city href. Falls back to the plain
-   *  state link for a state with no mapped city (e.g. no inventory). */
-  topCityHrefByState?: Record<string, string>;
+  /** State slug → that state's top city. The chip still reads as the
+   *  state (its count spans every city), but links straight to the top
+   *  city's listing; falls back to the plain state link if no city has
+   *  any inventory. */
+  topCityByState?: Record<string, TopCityForState>;
 }) {
   const hasAnything =
     destinations.length > 0 || experiences.length > 0 || articles.length > 0;
@@ -47,7 +50,7 @@ export function CollectionConnections({
             {destinations.map((d) => (
               <li key={d.slug}>
                 <Link
-                  href={topCityHrefByState[d.slug] ?? `/locations/${d.slug}`}
+                  href={topCityByState[d.slug]?.href ?? `/locations/${d.slug}`}
                   className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2 text-sm text-foreground transition-colors hover:border-terracotta/50"
                 >
                   {d.name}

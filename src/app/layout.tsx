@@ -7,7 +7,7 @@ import { AnalyticsScripts } from "@/components/analytics-scripts";
 import { HideBrokenImages } from "@/components/hide-broken-images";
 import { getCurrentUser } from "@/lib/session";
 import { getCityIndex, getHotels, getHostels } from "@/lib/data/villas";
-import { getTopCityHrefByState } from "@/lib/data/locations";
+import { getTopCityByState } from "@/lib/data/locations";
 
 const karla = Karla({
   variable: "--font-karla",
@@ -91,7 +91,7 @@ export default async function RootLayout({
     : null;
   const villaStates = getCityIndex("villa");
   const apartmentStates = getCityIndex("apartment");
-  const topCityHrefByState = getTopCityHrefByState();
+  const topCityByState = getTopCityByState();
   // Hide the Hotels / Hostels nav sections until at least one such property
   // is actually live — no empty sections before the first goes public.
   const showHotels = getHotels().length > 0;
@@ -107,7 +107,7 @@ export default async function RootLayout({
           user={user}
           villaStates={villaStates}
           apartmentStates={apartmentStates}
-          topCityHrefByState={topCityHrefByState}
+          topCityByState={topCityByState}
           showHotels={showHotels}
           showHostels={showHostels}
         >

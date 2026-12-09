@@ -278,25 +278,30 @@ export function isSeedCity(stateSlug: string, citySlug: string): boolean {
   return state ? state.cities.some((c) => c.slug === citySlug) : false;
 }
 
+export type TopCityForState = { name: string; href: string };
+
 /**
- * For each state, the href of the city with the most listed properties.
- * Entry points that used to send guests to a state-wide listing (the nav
- * menu's "By Destination" column, "Where to find X" chips on collection
- * pages) use this to route straight to a specific city's page instead —
- * one click to real inventory rather than a broader state-level list.
- * States with zero inventory are omitted so callers can fall back to the
- * plain state link.
+ * For each state, the name + href of the city with the most listed
+ * properties. Entry points that used to send guests to a state-wide
+ * listing (the nav menu's "By Destination" column, "Where to find X"
+ * chips on collection pages) use this to route straight to — and label
+ * as — a specific city instead of the broader state. States with zero
+ * inventory are omitted so callers can fall back to the plain state
+ * link/label.
  */
-export function getTopCityHrefByState(): Record<string, string> {
-  const out: Record<string, string> = {};
+export function getTopCityByState(): Record<string, TopCityForState> {
+  const out: Record<string, TopCityForState> = {};
   for (const state of getAllDestinations()) {
-    let best: { slug: string; count: number } | undefined;
+    let best: { slug: string; name: string; count: number } | undefined;
     for (const city of state.cities) {
       const count = getVillasByCity(state.slug, city.slug).length;
-      if (!best || count > best.count) best = { slug: city.slug, count };
+      if (!best || count > best.count) best = { slug: city.slug, name: city.name, count };
     }
     if (best && best.count > 0) {
-      out[state.slug] = `/locations/${state.slug}/${best.slug}`;
+      out[state.slug] = {
+        name: best.name,
+        href: `/locations/${state.slug}/${best.slug}`,
+      };
     }
   }
   return out;

@@ -6,6 +6,7 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { WhatsAppFloat } from "@/components/whatsapp-float";
 import type { CityIndexState } from "@/lib/data/villas";
+import type { TopCityForState } from "@/lib/data/locations";
 import { CHRISTMAS_THEME_ENABLED, CHRISTMAS_BANNER_TEXT } from "@/lib/christmas-theme";
 import { ChristmasBanner } from "@/components/christmas/christmas-banner";
 import { FallingSnow } from "@/components/christmas/falling-snow";
@@ -15,7 +16,7 @@ export function SiteChrome({
   user,
   villaStates,
   apartmentStates,
-  topCityHrefByState,
+  topCityByState,
   showHotels = false,
   showHostels = false,
 }: {
@@ -23,7 +24,7 @@ export function SiteChrome({
   user: { name: string; email: string; isHost?: boolean } | null;
   villaStates: CityIndexState[];
   apartmentStates: CityIndexState[];
-  topCityHrefByState: Record<string, string>;
+  topCityByState: Record<string, TopCityForState>;
   showHotels?: boolean;
   showHostels?: boolean;
 }) {
@@ -63,7 +64,7 @@ export function SiteChrome({
         transparent={isHome}
         villaStates={villaStates}
         apartmentStates={apartmentStates}
-        topCityHrefByState={topCityHrefByState}
+        topCityByState={topCityByState}
         showHotels={showHotels}
         showHostels={showHostels}
       />

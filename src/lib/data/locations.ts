@@ -1,4 +1,4 @@
-import type { Destination } from "@/lib/types";
+import type { Destination, Image } from "@/lib/types";
 
 /**
  * Destinations are now STATES. Each state has a list of cities.
@@ -219,6 +219,37 @@ export function getAllDestinations(): Destination[] {
   }
 
   return out;
+}
+
+/**
+ * Flattens every state's cities into a single city-level list — e.g. Goa's
+ * "North Goa" and "South Goa" become two separate entries instead of one
+ * "Goa" entry. Used anywhere destinations are shown to guests (homepage,
+ * /locations grid, footer strip) so the card they see is the actual place
+ * a property sits in, not the broader state.
+ */
+export type CityDestination = {
+  slug: string;
+  stateSlug: string;
+  stateName: string;
+  region: string;
+  name: string;
+  blurb: string;
+  image: Image;
+};
+
+export function getAllCityDestinations(): CityDestination[] {
+  return getAllDestinations().flatMap((state) =>
+    state.cities.map((city) => ({
+      slug: city.slug,
+      stateSlug: state.slug,
+      stateName: state.name,
+      region: state.region,
+      name: city.name,
+      blurb: city.blurb,
+      image: city.image,
+    })),
+  );
 }
 
 export function getStateBySlug(slug: string) {

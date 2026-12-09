@@ -1,19 +1,24 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { getStateCover } from "@/lib/data/location-covers";
-import type { Destination } from "@/lib/types";
 
-function Card({ destination }: { destination: Destination }) {
-  const cover = getStateCover(destination.slug) ?? destination.image.src;
+export type EditorialDestination = {
+  key: string;
+  name: string;
+  href: string;
+  cover: string;
+  alt: string;
+};
+
+function Card({ destination }: { destination: EditorialDestination }) {
   return (
     <Link
-      href={`/locations/${destination.slug}`}
+      href={destination.href}
       className="group relative block aspect-[4/5] overflow-hidden rounded-2xl"
     >
       <Image
-        src={cover}
-        alt={destination.image.alt}
+        src={destination.cover}
+        alt={destination.alt}
         fill
         sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
         className="object-cover transition-transform duration-[900ms] ease-out group-hover:scale-[1.03]"
@@ -37,7 +42,7 @@ function Card({ destination }: { destination: Destination }) {
 export function DestinationsEditorial({
   destinations,
 }: {
-  destinations: Destination[];
+  destinations: EditorialDestination[];
 }) {
   if (destinations.length === 0) return null;
 
@@ -58,7 +63,7 @@ export function DestinationsEditorial({
 
       <div className="mx-auto mt-10 grid max-w-6xl grid-cols-2 gap-3 sm:mt-14 sm:gap-5 lg:grid-cols-3">
         {picks.map((d) => (
-          <Card key={d.slug} destination={d} />
+          <Card key={d.key} destination={d} />
         ))}
       </div>
 

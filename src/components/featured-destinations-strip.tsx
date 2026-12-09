@@ -1,17 +1,22 @@
 import Link from "next/link";
-import type { Destination } from "@/lib/types";
+
+export type FeaturedDestination = {
+  key: string;
+  name: string;
+  href: string;
+};
 
 /**
- * Slim destination strip — pinned just above the footer. Pulls from the
- * admin-managed destination list and renders the first N as small links.
- * Centred on desktop, horizontal-scroll on mobile.
+ * Slim destination strip — pinned just above the footer. Renders the first
+ * N city-level destinations as small links. Centred on desktop,
+ * horizontal-scroll on mobile.
  */
 const MAX = 6;
 
 export function FeaturedDestinationsStrip({
   destinations,
 }: {
-  destinations: Destination[];
+  destinations: FeaturedDestination[];
 }) {
   const items = destinations.slice(0, MAX);
   if (items.length === 0) return null;
@@ -25,11 +30,11 @@ export function FeaturedDestinationsStrip({
         <ul className="mt-5 -mx-5 flex items-center gap-x-2 overflow-x-auto px-5 sm:mx-0 sm:flex-wrap sm:justify-center sm:gap-x-3 sm:gap-y-2 sm:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {items.map((d, i) => (
             <li
-              key={d.slug}
+              key={d.key}
               className="flex shrink-0 items-center gap-2 sm:shrink"
             >
               <Link
-                href={`/locations/${d.slug}`}
+                href={d.href}
                 className="font-display text-base uppercase tracking-[0.18em] text-foreground transition-colors hover:text-terracotta sm:text-lg"
               >
                 {d.name}

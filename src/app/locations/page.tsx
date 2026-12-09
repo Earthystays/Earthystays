@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
-import { getAllDestinations } from "@/lib/data/locations";
-import { getVillasByDestination } from "@/lib/data/villas";
+import { getAllCityDestinations } from "@/lib/data/locations";
+import { getVillasByCity } from "@/lib/data/villas";
+import { getCityCover } from "@/lib/data/location-covers";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { DestinationsEditorial } from "@/components/destinations-editorial";
 
@@ -12,8 +13,16 @@ export const metadata: Metadata = {
 };
 
 export default function LocationsPage() {
-  const destinations = getAllDestinations()
-    .map((d) => ({ ...d, count: getVillasByDestination(d.slug).length }))
+  const destinations = getAllCityDestinations()
+    .map((c) => ({
+      key: `${c.stateSlug}/${c.slug}`,
+      name: c.name,
+      href: `/locations/${c.stateSlug}/${c.slug}`,
+      cover: getCityCover(c.stateSlug, c.slug) ?? c.image.src,
+      alt: c.image.alt,
+      count: getVillasByCity(c.stateSlug, c.slug).length,
+    }))
+    .filter((c) => c.count > 0)
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 
   return (

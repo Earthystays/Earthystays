@@ -120,9 +120,9 @@ export default async function HomePage() {
                 sizes="(min-width: 1024px) 15vw, (min-width: 640px) 18vw, 28vw"
                 className="object-cover transition-transform duration-700 group-hover:scale-105"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/5 to-transparent" />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
               <div className="absolute inset-x-0 bottom-0 p-2.5 text-white sm:p-4">
-                <h3 className="break-normal font-display text-[11px] leading-tight font-medium tracking-wide sm:text-sm">
+                <h3 className="break-normal font-display text-sm leading-tight font-semibold sm:text-xl">
                   {d.name}
                 </h3>
               </div>

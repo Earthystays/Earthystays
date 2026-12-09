@@ -15,6 +15,7 @@ export function SiteChrome({
   user,
   villaStates,
   apartmentStates,
+  topCityHrefByState,
   showHotels = false,
   showHostels = false,
 }: {
@@ -22,6 +23,7 @@ export function SiteChrome({
   user: { name: string; email: string; isHost?: boolean } | null;
   villaStates: CityIndexState[];
   apartmentStates: CityIndexState[];
+  topCityHrefByState: Record<string, string>;
   showHotels?: boolean;
   showHostels?: boolean;
 }) {
@@ -61,6 +63,7 @@ export function SiteChrome({
         transparent={isHome}
         villaStates={villaStates}
         apartmentStates={apartmentStates}
+        topCityHrefByState={topCityHrefByState}
         showHotels={showHotels}
         showHostels={showHostels}
       />

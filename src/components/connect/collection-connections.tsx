@@ -18,11 +18,15 @@ export function CollectionConnections({
   experiences,
   articles,
   collectionName,
+  topCityHrefByState = {},
 }: {
   destinations: { slug: string; name: string; count: number }[];
   experiences: Experience[];
   articles: JournalArticle[];
   collectionName: string;
+  /** State slug → that state's top-city href. Falls back to the plain
+   *  state link for a state with no mapped city (e.g. no inventory). */
+  topCityHrefByState?: Record<string, string>;
 }) {
   const hasAnything =
     destinations.length > 0 || experiences.length > 0 || articles.length > 0;
@@ -43,7 +47,7 @@ export function CollectionConnections({
             {destinations.map((d) => (
               <li key={d.slug}>
                 <Link
-                  href={`/locations/${d.slug}`}
+                  href={topCityHrefByState[d.slug] ?? `/locations/${d.slug}`}
                   className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2 text-sm text-foreground transition-colors hover:border-terracotta/50"
                 >
                   {d.name}

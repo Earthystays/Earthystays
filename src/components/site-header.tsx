@@ -135,6 +135,7 @@ export function SiteHeader({
   transparent = false,
   villaStates = [],
   apartmentStates = [],
+  topCityHrefByState = {},
   showHotels = false,
   showHostels = false,
 }: {
@@ -142,6 +143,7 @@ export function SiteHeader({
   transparent?: boolean;
   villaStates?: CityIndexState[];
   apartmentStates?: CityIndexState[];
+  topCityHrefByState?: Record<string, string>;
   showHotels?: boolean;
   showHostels?: boolean;
 }) {
@@ -206,7 +208,12 @@ export function SiteHeader({
         </Link>
 
         <nav className="hidden md:flex items-center gap-9 lg:gap-10">
-          <StayMenu isOverlay={isOverlay} showHotels={showHotels} showHostels={showHostels} />
+          <StayMenu
+            isOverlay={isOverlay}
+            showHotels={showHotels}
+            showHostels={showHostels}
+            topCityHrefByState={topCityHrefByState}
+          />
           <Link
             href="/experiences"
             className={`text-base lg:text-lg transition-colors ${

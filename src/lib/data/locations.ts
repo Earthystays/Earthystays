@@ -1,4 +1,5 @@
 import type { Destination, Image } from "@/lib/types";
+import { getVillasByCity } from "@/lib/data/villas";
 
 /**
  * Destinations are now STATES. Each state has a list of cities.
@@ -275,4 +276,28 @@ export function isSeedState(slug: string): boolean {
 export function isSeedCity(stateSlug: string, citySlug: string): boolean {
   const state = destinations.find((d) => d.slug === stateSlug);
   return state ? state.cities.some((c) => c.slug === citySlug) : false;
+}
+
+/**
+ * For each state, the href of the city with the most listed properties.
+ * Entry points that used to send guests to a state-wide listing (the nav
+ * menu's "By Destination" column, "Where to find X" chips on collection
+ * pages) use this to route straight to a specific city's page instead —
+ * one click to real inventory rather than a broader state-level list.
+ * States with zero inventory are omitted so callers can fall back to the
+ * plain state link.
+ */
+export function getTopCityHrefByState(): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const state of getAllDestinations()) {
+    let best: { slug: string; count: number } | undefined;
+    for (const city of state.cities) {
+      const count = getVillasByCity(state.slug, city.slug).length;
+      if (!best || count > best.count) best = { slug: city.slug, count };
+    }
+    if (best && best.count > 0) {
+      out[state.slug] = `/locations/${state.slug}/${best.slug}`;
+    }
+  }
+  return out;
 }

@@ -8,7 +8,7 @@ import {
   getPriceBounds,
   type VillaFilters as Filters,
 } from "@/lib/data/villas";
-import { destinations } from "@/lib/data/locations";
+import { destinations, getTopCityHrefByState } from "@/lib/data/locations";
 import { VillaListItem } from "@/components/villa-list-item";
 import { VillaFiltersSidebar } from "@/components/villa-filters-sidebar";
 import { MobileFiltersDrawer } from "@/components/mobile-filters-drawer";
@@ -178,6 +178,7 @@ export default async function CollectionPage({ params, searchParams }: PageProps
         destinations={destinationsForCollection(col.slug)}
         experiences={experiencesForCollection(col.slug, 4)}
         articles={journalForCollection(col.slug, 3)}
+        topCityHrefByState={getTopCityHrefByState()}
       />
     </div>
     </div>

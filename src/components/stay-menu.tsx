@@ -25,7 +25,14 @@ import {
   DropdownMenuContent,
 } from "@/components/ui/dropdown-menu";
 
-type StayLink = { label: string; href: string; icon: LucideIcon };
+type StayLink = {
+  label: string;
+  href: string;
+  icon: LucideIcon;
+  /** State slug, set only on "By Destination" entries — lets StayMenu
+   *  swap the href for that state's top city at render time. */
+  stateSlug?: string;
+};
 type StayColumn = {
   heading: string;
   links: StayLink[];
@@ -50,10 +57,10 @@ export const STAY_COLUMNS: StayColumn[] = [
   {
     heading: "By Destination",
     links: [
-      { label: "Goa", href: "/locations/goa", icon: MapPin },
-      { label: "Maharashtra", href: "/locations/maharashtra", icon: MapPin },
-      { label: "Himachal Pradesh", href: "/locations/himachal-pradesh", icon: MapPin },
-      { label: "Rajasthan", href: "/locations/rajasthan", icon: MapPin },
+      { label: "Goa", href: "/locations/goa", icon: MapPin, stateSlug: "goa" },
+      { label: "Maharashtra", href: "/locations/maharashtra", icon: MapPin, stateSlug: "maharashtra" },
+      { label: "Himachal Pradesh", href: "/locations/himachal-pradesh", icon: MapPin, stateSlug: "himachal-pradesh" },
+      { label: "Rajasthan", href: "/locations/rajasthan", icon: MapPin, stateSlug: "rajasthan" },
     ],
     footer: { label: "All destinations", href: "/locations" },
   },
@@ -89,20 +96,30 @@ export function StayMenu({
   isOverlay,
   showHotels = false,
   showHostels = false,
+  topCityHrefByState = {},
 }: {
   isOverlay: boolean;
   showHotels?: boolean;
   showHostels?: boolean;
+  /** State slug → that state's top-city href, so "By Destination" entries
+   *  route straight to a city's listing instead of the whole state's. */
+  topCityHrefByState?: Record<string, string>;
 }) {
   const [open, setOpen] = useState(false);
   // Drop the Hotels / Hostels links until at least one such property is live.
   const columns = STAY_COLUMNS.map((col) => ({
     ...col,
-    links: col.links.filter(
-      (l) =>
-        (l.href !== "/hotels" || showHotels) &&
-        (l.href !== "/hostels" || showHostels),
-    ),
+    links: col.links
+      .filter(
+        (l) =>
+          (l.href !== "/hotels" || showHotels) &&
+          (l.href !== "/hostels" || showHostels),
+      )
+      .map((l) =>
+        l.stateSlug && topCityHrefByState[l.stateSlug]
+          ? { ...l, href: topCityHrefByState[l.stateSlug] }
+          : l,
+      ),
   }));
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>

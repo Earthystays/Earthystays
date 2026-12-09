@@ -103,40 +103,6 @@ export default async function HomePage() {
         />
       </div>
 
-      {/* Destinations — compact strip, right under the search bar */}
-      <section className="container-page py-6 sm:py-10">
-        <SectionHeader
-          eyebrow="Where to go"
-          title="Locations"
-          ctaLabel="All destinations"
-          ctaHref="/locations"
-        />
-        {/* Always horizontal slider — compact cards (~40% of original size). */}
-        <ScrollSlider className="mt-4 -mx-5 flex snap-x snap-mandatory gap-2 overflow-x-auto scroll-pl-5 px-5 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-3">
-          {destinations.map((d) => (
-            <Link
-              key={d.key}
-              href={d.href}
-              className="group relative aspect-[4/5] w-[28vw] shrink-0 snap-start overflow-hidden rounded-lg sm:w-[18vw] lg:w-[15%]"
-            >
-              <Image
-                src={d.cover}
-                alt={d.alt}
-                fill
-                sizes="(min-width: 1024px) 15vw, (min-width: 640px) 18vw, 28vw"
-                className="object-cover transition-transform duration-700 group-hover:scale-105"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
-              <div className="absolute inset-x-0 bottom-0 p-2.5 text-white sm:p-4">
-                <h3 className="break-normal font-display text-sm leading-tight font-semibold sm:text-xl">
-                  {d.name}
-                </h3>
-              </div>
-            </Link>
-          ))}
-        </ScrollSlider>
-      </section>
-
       {/* Best rated villas */}
       <section className="container-page py-12 sm:py-20">
         <SectionHeader

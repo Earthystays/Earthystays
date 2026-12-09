@@ -437,9 +437,32 @@ function slugifyCity(city: string): string {
 }
 
 export function getVillasByCity(stateSlug: string, citySlug: string) {
-  return loadVillas().filter((v) => {
+  const villas = loadVillas().filter((v) => {
     if (v.destinationSlug !== stateSlug) return false;
     return slugifyCity(v.city ?? "") === citySlug;
+  });
+  return sortByPopularity(villas);
+}
+
+/**
+ * Default "featured" ordering, popularity-aware. Admin manual featuredRank
+ * wins inside the featured group; everything else sorts by weighted view
+ * score (last-30-day views count double, see getViewScoresSync) so the
+ * most-clicked properties float to the top.
+ */
+export function sortByPopularity(villas: Villa[]): Villa[] {
+  const scores = getViewScoresSync();
+  return [...villas].sort((a, b) => {
+    const aF = !!a.featured;
+    const bF = !!b.featured;
+    if (aF && bF) {
+      const ra = a.featuredRank ?? Number.POSITIVE_INFINITY;
+      const rb = b.featuredRank ?? Number.POSITIVE_INFINITY;
+      if (ra !== rb) return ra - rb;
+    } else if (aF !== bF) {
+      return Number(bF) - Number(aF);
+    }
+    return (scores[b.slug] ?? 0) - (scores[a.slug] ?? 0);
   });
 }
 
@@ -584,23 +607,7 @@ export function searchVillas(filters: VillaFilters = {}) {
       results.sort((a, b) => b.rating - a.rating);
       break;
     default: {
-      // Default "featured" sort, now popularity-aware. Admin manual
-      // featuredRank wins inside the featured group; everything else
-      // sorts by weighted view score (last-30-day views count double,
-      // see getViewScoresSync).
-      const scores = getViewScoresSync();
-      results.sort((a, b) => {
-        const aF = !!a.featured;
-        const bF = !!b.featured;
-        if (aF && bF) {
-          const ra = a.featuredRank ?? Number.POSITIVE_INFINITY;
-          const rb = b.featuredRank ?? Number.POSITIVE_INFINITY;
-          if (ra !== rb) return ra - rb;
-        } else if (aF !== bF) {
-          return Number(bF) - Number(aF);
-        }
-        return (scores[b.slug] ?? 0) - (scores[a.slug] ?? 0);
-      });
+      results = sortByPopularity(results);
     }
   }
   return results;

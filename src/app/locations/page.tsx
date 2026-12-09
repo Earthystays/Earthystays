@@ -4,6 +4,7 @@ import { getVillasByCity } from "@/lib/data/villas";
 import { getCityCover } from "@/lib/data/location-covers";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { DestinationsEditorial } from "@/components/destinations-editorial";
+import { getViewScoresSync as getDestinationScoresSync } from "@/lib/data/destination-views";
 
 export const metadata: Metadata = {
   title: "Explore Destinations — Villas & Stays Across India",
@@ -13,17 +14,27 @@ export const metadata: Metadata = {
 };
 
 export default function LocationsPage() {
+  const scores = getDestinationScoresSync();
   const destinations = getAllCityDestinations()
-    .map((c) => ({
-      key: `${c.stateSlug}/${c.slug}`,
-      name: c.name,
-      href: `/locations/${c.stateSlug}/${c.slug}`,
-      cover: getCityCover(c.stateSlug, c.slug) ?? c.image.src,
-      alt: c.image.alt,
-      count: getVillasByCity(c.stateSlug, c.slug).length,
-    }))
+    .map((c) => {
+      const key = `${c.stateSlug}/${c.slug}`;
+      return {
+        key,
+        name: c.name,
+        href: `/locations/${c.stateSlug}/${c.slug}`,
+        cover: getCityCover(c.stateSlug, c.slug) ?? c.image.src,
+        alt: c.image.alt,
+        count: getVillasByCity(c.stateSlug, c.slug).length,
+        score: scores[key] ?? 0,
+      };
+    })
     .filter((c) => c.count > 0)
-    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+    // Most-clicked destinations first; ties broken by property count,
+    // then alphabetically.
+    .sort(
+      (a, b) =>
+        b.score - a.score || b.count - a.count || a.name.localeCompare(b.name),
+    );
 
   return (
     <div>

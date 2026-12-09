@@ -8,6 +8,7 @@ import { VillaCard } from "@/components/villa-card";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { BreadcrumbJsonLd } from "@/components/jsonld-breadcrumb";
 import { getCurrentUser } from "@/lib/session";
+import { DestinationViewTracker } from "@/components/destination-view-tracker";
 
 type PageProps = { params: Promise<{ slug: string; city: string }> };
 
@@ -55,6 +56,7 @@ export default async function CityPage({ params }: PageProps) {
 
   return (
     <div>
+      <DestinationViewTracker stateSlug={state.slug} citySlug={cityData.slug} />
       <BreadcrumbJsonLd items={crumbs} />
       <section className="relative h-[50vh] min-h-[360px]">
         <Image

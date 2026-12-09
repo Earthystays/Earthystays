@@ -20,6 +20,7 @@ import { getCurrentUser } from "@/lib/session";
 import { CollectionConnections } from "@/components/connect/collection-connections";
 import { propertyPath } from "@/lib/property-url";
 import { PaginationLinks, LISTING_PAGE_SIZE } from "@/components/pagination-links";
+import { CollectionViewTracker } from "@/components/collection-view-tracker";
 import {
   destinationsForCollection,
   experiencesForCollection,
@@ -104,6 +105,7 @@ export default async function CollectionPage({ params, searchParams }: PageProps
   return (
     <div className="bg-[#FAF8F5]">
     <div className="container-page !max-w-[1600px] py-8 lg:px-8 lg:py-12">
+      <CollectionViewTracker slug={col.slug} />
       <BreadcrumbJsonLd items={crumbs} />
       <ItemListJsonLd
         items={pageVillas.map((villa) => ({

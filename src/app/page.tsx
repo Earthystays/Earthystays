@@ -31,6 +31,8 @@ import { WhyEarthyStays } from "@/components/why-earthy-stays";
 import { BrandVideoSection } from "@/components/brand-video-section";
 import { FeaturedDestinationsStrip } from "@/components/featured-destinations-strip";
 import { getBrandVideo } from "@/lib/data/brand-video";
+import { getViewScoresSync as getDestinationScoresSync } from "@/lib/data/destination-views";
+import { getViewScoresSync as getCollectionScoresSync } from "@/lib/data/collection-views";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/" },
@@ -60,24 +62,41 @@ export default async function HomePage() {
 
   const allVillas = getVillas();
 
+  const destinationScores = getDestinationScoresSync();
   const destinations = getAllCityDestinations()
-    .map((c) => ({
-      key: `${c.stateSlug}/${c.slug}`,
-      name: c.name,
-      href: `/locations/${c.stateSlug}/${c.slug}`,
-      cover: getCityCover(c.stateSlug, c.slug) ?? c.image.src,
-      alt: c.image.alt,
-      count: getVillasByCity(c.stateSlug, c.slug).length,
-    }))
+    .map((c) => {
+      const key = `${c.stateSlug}/${c.slug}`;
+      return {
+        key,
+        name: c.name,
+        href: `/locations/${c.stateSlug}/${c.slug}`,
+        cover: getCityCover(c.stateSlug, c.slug) ?? c.image.src,
+        alt: c.image.alt,
+        count: getVillasByCity(c.stateSlug, c.slug).length,
+        score: destinationScores[key] ?? 0,
+      };
+    })
     .filter((c) => c.count > 0)
-    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+    // Most-clicked destinations first; ties broken by property count,
+    // then alphabetically.
+    .sort(
+      (a, b) =>
+        b.score - a.score || b.count - a.count || a.name.localeCompare(b.name),
+    );
 
+  const collectionScores = getCollectionScoresSync();
   const collections = getAllCollections()
     .map((c) => ({
       ...c,
       count: allVillas.filter((v) => v.collections.includes(c.slug)).length,
+      score: collectionScores[c.slug] ?? 0,
     }))
-    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+    // Most-clicked collections first; ties broken by property count,
+    // then alphabetically.
+    .sort(
+      (a, b) =>
+        b.score - a.score || b.count - a.count || a.name.localeCompare(b.name),
+    );
 
   return (
     <div className="flex flex-col">

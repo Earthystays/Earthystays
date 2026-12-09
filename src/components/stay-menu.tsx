@@ -52,7 +52,7 @@ export const STAY_COLUMNS: StayColumn[] = [
     links: [
       { label: "Goa", href: "/locations/goa", icon: MapPin },
       { label: "Maharashtra", href: "/locations/maharashtra", icon: MapPin },
-      { label: "Himachal", href: "/locations/himachal-pradesh", icon: MapPin },
+      { label: "Himachal Pradesh", href: "/locations/himachal-pradesh", icon: MapPin },
       { label: "Rajasthan", href: "/locations/rajasthan", icon: MapPin },
     ],
     footer: { label: "All destinations", href: "/locations" },

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
+import Link from "next/link";
 import { PropertyForm } from "../property-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -75,7 +76,13 @@ export default function ManageAvailabilityPropertyPage() {
 
   return (
     <div>
-      <h1 className="admin-page-title">{property.name}</h1>
+      <Link
+        href="/admin/availability/properties"
+        className="admin-eyebrow inline-flex items-center gap-1 text-[#857B6C] transition-colors hover:text-[#23211C]"
+      >
+        ← Back to properties
+      </Link>
+      <h1 className="admin-page-title mt-4">{property.name}</h1>
       <p className="admin-subtitle mt-1">{property.code}</p>
 
       <div className="mt-8 grid md:grid-cols-2 gap-8">

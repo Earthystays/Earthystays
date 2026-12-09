@@ -103,10 +103,6 @@ export default async function StatePage({ params, searchParams }: PageProps) {
       />
       <Breadcrumbs items={crumbs} />
 
-      <header className="mt-6 max-w-2xl">
-        <h1 className="font-display text-4xl sm:text-5xl">{state.name}</h1>
-      </header>
-
       <div className="mt-8 flex items-center justify-end gap-2">
         <MobileFiltersDrawer
           amenities={amenities}

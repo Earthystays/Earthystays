@@ -105,9 +105,6 @@ export default async function StatePage({ params, searchParams }: PageProps) {
 
       <header className="mt-6 max-w-2xl">
         <h1 className="font-display text-4xl sm:text-5xl">{state.name}</h1>
-        {state.blurb && (
-          <p className="mt-3 text-muted-foreground">{state.blurb}</p>
-        )}
       </header>
 
       <div className="mt-8 flex items-center justify-end gap-2">

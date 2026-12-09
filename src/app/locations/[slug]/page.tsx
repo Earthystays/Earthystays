@@ -15,7 +15,6 @@ import { BreadcrumbJsonLd } from "@/components/jsonld-breadcrumb";
 import { ItemListJsonLd } from "@/components/jsonld-item-list";
 import { SortDropdown } from "@/components/sort-dropdown";
 import { getCurrentUser } from "@/lib/session";
-import { DestinationHub } from "@/components/destination-hub";
 import { propertyPath } from "@/lib/property-url";
 import { PaginationLinks, LISTING_PAGE_SIZE } from "@/components/pagination-links";
 
@@ -110,10 +109,6 @@ export default async function StatePage({ params, searchParams }: PageProps) {
           <p className="mt-3 text-muted-foreground">{state.blurb}</p>
         )}
       </header>
-
-      <div className="mt-8">
-        <DestinationHub stateSlug={state.slug} stateName={state.name} />
-      </div>
 
       <div className="mt-8 flex items-center justify-end gap-2">
         <MobileFiltersDrawer

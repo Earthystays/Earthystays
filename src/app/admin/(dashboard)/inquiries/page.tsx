@@ -252,13 +252,12 @@ export default async function AdminInquiriesPage({
       if (sourceFilter && e.source !== sourceFilter) return false;
       return true;
     })
-    // Unanswered leads first, longest-waiting at the top — those are the ones
-    // costing money. Everything settled (booked/lost) keeps newest-first.
+    // Unanswered leads first — those need action. Within each group,
+    // newest first so the latest activity is always at the top.
     .sort((a, b) => {
       const aOpen = NEEDS_REPLY.includes(a.normalized);
       const bOpen = NEEDS_REPLY.includes(b.normalized);
       if (aOpen !== bOpen) return aOpen ? -1 : 1;
-      if (aOpen) return a.lastFollowUp < b.lastFollowUp ? -1 : 1;
       return a.lastFollowUp < b.lastFollowUp ? 1 : -1;
     });
 

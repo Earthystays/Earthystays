@@ -1,10 +1,8 @@
 import { notFound } from "next/navigation";
-import Image from "next/image";
 import type { Metadata } from "next";
 import { destinations, getCityInState } from "@/lib/data/locations";
 import { getVillasByCity } from "@/lib/data/villas";
-import { getCityCover } from "@/lib/data/location-covers";
-import { VillaCard } from "@/components/villa-card";
+import { VillaListItem } from "@/components/villa-list-item";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { BreadcrumbJsonLd } from "@/components/jsonld-breadcrumb";
 import { getCurrentUser } from "@/lib/session";
@@ -55,38 +53,21 @@ export default async function CityPage({ params }: PageProps) {
   ];
 
   return (
-    <div>
+    <div className="bg-[#FAF8F5]">
       <DestinationViewTracker stateSlug={state.slug} citySlug={cityData.slug} />
       <BreadcrumbJsonLd items={crumbs} />
-      <section className="relative h-[50vh] min-h-[360px]">
-        <Image
-          src={getCityCover(state.slug, cityData.slug) ?? cityData.image.src}
-          alt={cityData.image.alt}
-          fill
-          priority
-          sizes="100vw"
-          className="object-cover"
-        />
-        <div className="absolute inset-0 bg-gradient-to-b from-black/30 via-black/30 to-black/70" />
-        <div className="container-page absolute inset-x-0 bottom-0 pb-10 text-white">
-          <Breadcrumbs items={crumbs} />
-          <p className="mt-4 text-xs uppercase tracking-[0.22em] text-white/80">
-            {state.name} · {state.region}
-          </p>
-          <h1 className="mt-2 font-display text-5xl sm:text-6xl">{cityData.name}</h1>
-          <p className="mt-3 max-w-xl text-white/85">{cityData.blurb}</p>
-        </div>
-      </section>
 
-      <section className="container-page py-16">
-        <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="container-page !max-w-[1600px] py-8 lg:px-8 lg:py-12">
+        <Breadcrumbs items={crumbs} />
+
+        <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="text-xs uppercase tracking-[0.18em] text-terracotta">
-              Villas in {cityData.name}
+              {state.name} · {state.region}
             </p>
-            <h2 className="mt-2 font-display text-3xl sm:text-4xl">
-              {villas.length} {villas.length === 1 ? "stay" : "stays"}
-            </h2>
+            <h1 className="mt-2 font-display text-3xl sm:text-4xl">
+              {villas.length} {villas.length === 1 ? "stay" : "stays"} in {cityData.name}
+            </h1>
           </div>
           <a
             href={`/locations/${state.slug}`}
@@ -97,25 +78,27 @@ export default async function CityPage({ params }: PageProps) {
         </div>
 
         {villas.length === 0 ? (
-          <div className="mt-12 rounded-xl border border-dashed border-border p-10 text-center">
+          <div className="mt-12 rounded-2xl border border-dashed border-border bg-card/60 p-12 text-center">
             <p className="font-display text-2xl">No villas in {cityData.name} yet.</p>
             <p className="mt-2 text-sm text-muted-foreground">
               Add one through the admin dashboard to see it here.
             </p>
           </div>
         ) : (
-          <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {villas.map((v) => (
-              <VillaCard
-                key={v.slug}
-                villa={v}
+          <div className="mt-8 grid gap-5">
+            {villas.map((villa, idx) => (
+              <VillaListItem
+                key={villa.slug}
+                villa={villa}
                 loggedIn={!!user}
-                inWishlist={wishlist.has(v.slug)}
+                inWishlist={wishlist.has(villa.slug)}
+                index={idx}
+                recommended={false}
               />
             ))}
           </div>
         )}
-      </section>
+      </div>
     </div>
   );
 }

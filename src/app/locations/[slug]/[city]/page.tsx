@@ -74,7 +74,8 @@ export default async function CityPage({ params, searchParams }: PageProps) {
 
   const sp = await searchParams;
   const filters: Filters = {
-    type: "villa",
+    // No `type` filter — location pages show every property type in the
+    // city (villas + apartments), matching the old getVillasByCity behavior.
     state: state.slug,
     city: cityData.slug,
     guests: readNumber(sp.guests),

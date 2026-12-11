@@ -34,12 +34,18 @@ export function VillaFiltersSidebar({
   priceMin,
   priceMax,
   defaultExpanded = true,
+  basePath = "/villas",
+  showLocationFilter = true,
 }: {
   amenities: string[];
   destinations: Array<{ slug: string; name: string }>;
   priceMin: number;
   priceMax: number;
   defaultExpanded?: boolean;
+  /** Where filter changes navigate to — defaults to the global listing page. */
+  basePath?: string;
+  /** Hide the "Location" section — irrelevant on a page already scoped to one place. */
+  showLocationFilter?: boolean;
 }) {
   const router = useRouter();
   const sp = useSearchParams();
@@ -76,7 +82,7 @@ export function VillaFiltersSidebar({
     const next = new URLSearchParams(sp.toString());
     mutator(next);
     startTransition(() => {
-      router.push(`/villas${next.toString() ? `?${next}` : ""}`);
+      router.push(`${basePath}${next.toString() ? `?${next}` : ""}`);
     });
   }
 
@@ -151,7 +157,7 @@ export function VillaFiltersSidebar({
     setRooms(0);
     setGuests(0);
     setSelected([]);
-    startTransition(() => router.push("/villas"));
+    startTransition(() => router.push(basePath));
   }
 
   function toggleAmenity(a: string) {
@@ -166,7 +172,7 @@ export function VillaFiltersSidebar({
   }
 
   const priceActive = range[0] > sliderMin || range[1] < sliderMax;
-  const destinationActive = Boolean(sp.get("destination"));
+  const destinationActive = showLocationFilter && Boolean(sp.get("destination"));
   const activeDestName =
     destinations.find((d) => d.slug === sp.get("destination"))?.name ?? "All locations";
   const activeCount =
@@ -296,58 +302,60 @@ export function VillaFiltersSidebar({
       </CompactRow>
 
       {/* LOCATION — collapsible list, single-select */}
-      <section className="border-b border-border/40 py-5">
-        <button
-          type="button"
-          onClick={() => setOpenLoc((v) => !v)}
-          className="flex w-full items-center gap-3 text-left"
-        >
-          <IconChip>
-            <MapPin className="h-4 w-4" strokeWidth={1.5} />
-          </IconChip>
-          <div className="flex-1">
-            <div className="text-sm font-medium text-foreground">Location</div>
-            <div className="text-[11.5px] text-muted-foreground">{activeDestName}</div>
-          </div>
-          <ChevronDown
-            className={`h-4 w-4 text-muted-foreground transition-transform ${
-              openLoc ? "" : "-rotate-90"
-            }`}
-            strokeWidth={1.6}
-          />
-        </button>
-        {openLoc && (
-          <ul className="mt-4 grid max-h-72 gap-1.5 overflow-y-auto pr-2">
-            <li>
-              <label className="flex cursor-pointer items-center gap-2.5 rounded-md px-1 py-1 text-[13.5px] text-foreground hover:bg-background/60">
-                <input
-                  type="checkbox"
-                  checked={!destinationActive}
-                  onChange={() => setDestination(null)}
-                  className="h-4 w-4 accent-forest"
-                />
-                Any location
-              </label>
-            </li>
-            {destinations.map((d) => {
-              const active = sp.get("destination") === d.slug;
-              return (
-                <li key={d.slug}>
-                  <label className="flex cursor-pointer items-center gap-2.5 rounded-md px-1 py-1 text-[13.5px] text-foreground hover:bg-background/60">
-                    <input
-                      type="checkbox"
-                      checked={active}
-                      onChange={() => setDestination(active ? null : d.slug)}
-                      className="h-4 w-4 accent-forest"
-                    />
-                    {d.name}
-                  </label>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
+      {showLocationFilter && (
+        <section className="border-b border-border/40 py-5">
+          <button
+            type="button"
+            onClick={() => setOpenLoc((v) => !v)}
+            className="flex w-full items-center gap-3 text-left"
+          >
+            <IconChip>
+              <MapPin className="h-4 w-4" strokeWidth={1.5} />
+            </IconChip>
+            <div className="flex-1">
+              <div className="text-sm font-medium text-foreground">Location</div>
+              <div className="text-[11.5px] text-muted-foreground">{activeDestName}</div>
+            </div>
+            <ChevronDown
+              className={`h-4 w-4 text-muted-foreground transition-transform ${
+                openLoc ? "" : "-rotate-90"
+              }`}
+              strokeWidth={1.6}
+            />
+          </button>
+          {openLoc && (
+            <ul className="mt-4 grid max-h-72 gap-1.5 overflow-y-auto pr-2">
+              <li>
+                <label className="flex cursor-pointer items-center gap-2.5 rounded-md px-1 py-1 text-[13.5px] text-foreground hover:bg-background/60">
+                  <input
+                    type="checkbox"
+                    checked={!destinationActive}
+                    onChange={() => setDestination(null)}
+                    className="h-4 w-4 accent-forest"
+                  />
+                  Any location
+                </label>
+              </li>
+              {destinations.map((d) => {
+                const active = sp.get("destination") === d.slug;
+                return (
+                  <li key={d.slug}>
+                    <label className="flex cursor-pointer items-center gap-2.5 rounded-md px-1 py-1 text-[13.5px] text-foreground hover:bg-background/60">
+                      <input
+                        type="checkbox"
+                        checked={active}
+                        onChange={() => setDestination(active ? null : d.slug)}
+                        className="h-4 w-4 accent-forest"
+                      />
+                      {d.name}
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      )}
 
       {/* AMENITIES */}
       <section className="border-b border-border/40 py-5">

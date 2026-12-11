@@ -22,6 +22,8 @@ export function MobileFiltersDrawer({
   priceMin,
   priceMax,
   alwaysVisible = false,
+  basePath = "/villas",
+  showLocationFilter = true,
 }: {
   amenities: string[];
   destinations: Array<{ slug: string; name: string }>;
@@ -29,6 +31,10 @@ export function MobileFiltersDrawer({
   priceMax: number;
   /** Show the trigger on desktop too (pages without a sidebar column). */
   alwaysVisible?: boolean;
+  /** Where filter changes navigate to — defaults to the global listing page. */
+  basePath?: string;
+  /** Hide the "Location" section — irrelevant on a page already scoped to one place. */
+  showLocationFilter?: boolean;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -61,6 +67,8 @@ export function MobileFiltersDrawer({
             priceMin={priceMin}
             priceMax={priceMax}
             defaultExpanded={false}
+            basePath={basePath}
+            showLocationFilter={showLocationFilter}
           />
         </div>
       </SheetContent>

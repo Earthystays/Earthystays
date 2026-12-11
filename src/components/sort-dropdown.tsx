@@ -11,7 +11,14 @@ const OPTIONS = [
   { value: "rating", label: "Top rated" },
 ];
 
-export function SortDropdown({ currentSort }: { currentSort: string }) {
+export function SortDropdown({
+  currentSort,
+  basePath = "/villas",
+}: {
+  currentSort: string;
+  /** Where sort changes navigate to — defaults to the global listing page. */
+  basePath?: string;
+}) {
   const router = useRouter();
   const sp = useSearchParams();
   const [, start] = useTransition();
@@ -20,7 +27,7 @@ export function SortDropdown({ currentSort }: { currentSort: string }) {
     const next = new URLSearchParams(sp.toString());
     if (value && value !== "featured") next.set("sort", value);
     else next.delete("sort");
-    start(() => router.push(`/villas${next.toString() ? `?${next}` : ""}`));
+    start(() => router.push(`${basePath}${next.toString() ? `?${next}` : ""}`));
   }
 
   return (

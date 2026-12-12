@@ -311,6 +311,16 @@ export async function expireHolds(deps: ExpireHoldsDeps): Promise<ExpireHoldsRes
   });
 }
 
+/**
+ * Checks both `err.code` (a raw postgres.js PostgresError) and
+ * `err.cause.code` (this drizzle-orm version wraps driver errors in its own
+ * DrizzleQueryError, which carries the real PostgresError as `.cause` rather
+ * than forwarding `.code` onto itself — confirmed empirically against a real
+ * Postgres instance; checking only the top-level `.code` never matches a
+ * real exclusion-constraint violation raised through `db.transaction()`).
+ */
 function isExclusionViolation(err: unknown): boolean {
-  return typeof err === "object" && err !== null && "code" in err && (err as { code?: string }).code === EXCLUSION_VIOLATION;
+  const code = (err as { code?: string } | undefined)?.code
+    ?? (err as { cause?: { code?: string } } | undefined)?.cause?.code;
+  return code === EXCLUSION_VIOLATION;
 }

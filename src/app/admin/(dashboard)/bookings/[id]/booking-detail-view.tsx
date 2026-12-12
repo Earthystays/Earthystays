@@ -2,11 +2,12 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { ArrowLeft, Mail, MapPin, Phone, MessageCircle } from "lucide-react";
+import { ArrowLeft, Mail, MapPin, Phone, MessageCircle, Receipt } from "lucide-react";
 import { toast } from "sonner";
 import { updateInternalNotesAction } from "../actions";
 import { BookingStatusControl } from "./booking-status-control";
 import { PaymentLedger, type BookingPaymentEntry } from "./payment-ledger";
+import { SendConfirmationButton } from "./send-confirmation-button";
 
 export type BookingDetail = {
   id: string;
@@ -332,6 +333,15 @@ export function BookingDetailView({ booking }: BookingDetailViewProps) {
           }`}>
             Balance due: {INR.format(booking.balanceDueRupees)}
           </span>
+          <SendConfirmationButton bookingId={booking.id} guestEmail={booking.guestEmail} />
+          <Link
+            href={`/admin/bookings/${booking.id}/invoice`}
+            target="_blank"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[hsl(38_18%_88%)] bg-white px-3 py-1.5 text-xs font-medium text-[#4A4235] transition-colors hover:bg-[hsl(38_30%_93%)]"
+          >
+            <Receipt className="h-3.5 w-3.5" />
+            Invoice
+          </Link>
         </div>
       </div>
 

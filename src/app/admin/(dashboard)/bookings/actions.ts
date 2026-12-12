@@ -34,8 +34,10 @@
  */
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { eq } from "drizzle-orm";
 import { requireAdmin } from "@/lib/admin-auth";
 import { logAdminAction } from "@/lib/admin-audit";
+import { notifyGuestOfBookingConfirmation } from "@/lib/notify";
 import { getDb } from "@/db/client";
 import { ADMIN_SYSTEM_USER_ID } from "@/db/admin-entity";
 import { rupeesToPaise } from "@/db/schema";
@@ -329,6 +331,55 @@ export async function recordBookingPaymentAction(bookingId: string, formData: Fo
     summary: `Payment of ${amountPaise} paise recorded for booking ${bookingId}`,
   });
   revalidateBookingPaths(bookingId);
+  return { ok: true };
+}
+
+export async function sendBookingConfirmationEmailAction(bookingId: string): Promise<ActionResult> {
+  await requireAdmin();
+  const db = getDb();
+
+  const booking = await db.query.bookings.findFirst({ where: eq(schema.bookings.id, bookingId) });
+  if (!booking || booking.kind !== "property") {
+    return { ok: false, error: "Booking not found" };
+  }
+
+  const [guest, property, paymentRows] = await Promise.all([
+    db.query.users.findFirst({ where: eq(schema.users.id, booking.guestId) }),
+    booking.propertyId
+      ? db.query.properties.findFirst({ where: eq(schema.properties.slug, booking.propertyId) })
+      : Promise.resolve(undefined),
+    db.query.bookingPayments.findMany({ where: eq(schema.bookingPayments.bookingId, booking.id) }),
+  ]);
+
+  if (!guest?.email) {
+    return { ok: false, error: "Guest has no email address on file" };
+  }
+
+  const finalAmountPaise = booking.finalBookingAmountPaise ?? booking.guestTotalPaise;
+  const paidSoFarPaise = paymentRows.reduce((sum, p) => sum + p.amountPaise, 0);
+
+  const sent = await notifyGuestOfBookingConfirmation({
+    to: guest.email,
+    guestName: guest.fullName,
+    bookingNumber: booking.bookingNumber,
+    propertyName: property?.name ?? booking.propertyId ?? "your stay",
+    propertyPlace: property ? [property.city, property.state].filter(Boolean).join(", ") || null : null,
+    checkIn: booking.checkIn ?? "",
+    checkOut: booking.checkOut ?? "",
+    finalAmountRupees: finalAmountPaise / 100,
+    balanceDueRupees: (finalAmountPaise - paidSoFarPaise) / 100,
+  });
+
+  if (!sent) {
+    return { ok: false, error: "Email not sent — RESEND_API_KEY is not configured on this server" };
+  }
+
+  await logAdminAction({
+    action: "booking.confirmation_email_sent",
+    entity: "booking",
+    entityId: bookingId,
+    summary: `Confirmation email sent to ${guest.email} for booking ${booking.bookingNumber}`,
+  });
   return { ok: true };
 }
 

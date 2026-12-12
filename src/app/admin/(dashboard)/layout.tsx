@@ -154,10 +154,10 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   ];
 
   return (
-    <div className={`${dmSerif.variable} admin-shell min-h-screen bg-[hsl(38_38%_96%)]`}>
+    <div className={`${dmSerif.variable} admin-shell min-h-screen bg-[hsl(38_38%_96%)] print:bg-white`}>
       <div className="flex min-h-screen">
         {/* SIDEBAR — sand-beige, grouped nav, sage active state */}
-        <aside className="hidden w-64 shrink-0 border-r border-[hsl(38_18%_88%)] bg-[hsl(38_30%_93%)] md:block">
+        <aside className="hidden w-64 shrink-0 border-r border-[hsl(38_18%_88%)] bg-[hsl(38_30%_93%)] md:block print:hidden">
           <div className="flex h-full flex-col p-6">
             {/* Brand mark — official Earthy Stays logo used site-wide */}
             <Link
@@ -229,7 +229,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
         {/* MAIN */}
         <div className="flex flex-1 flex-col">
           <TopBar />
-          <main className="flex-1 px-6 py-8 lg:px-10">{children}</main>
+          <main className="flex-1 px-6 py-8 lg:px-10 print:p-0">{children}</main>
         </div>
       </div>
     </div>
@@ -238,7 +238,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
 
 function TopBar() {
   return (
-    <header className="flex items-center justify-end gap-4 border-b border-[hsl(38_18%_88%)] bg-[hsl(38_38%_96%)] px-6 py-4 lg:px-10">
+    <header className="flex items-center justify-end gap-4 border-b border-[hsl(38_18%_88%)] bg-[hsl(38_38%_96%)] px-6 py-4 lg:px-10 print:hidden">
       <button
         type="button"
         className="relative inline-flex h-10 w-10 items-center justify-center rounded-full border border-[hsl(38_18%_88%)] bg-white text-[#4A4235] transition-colors hover:bg-[hsl(38_30%_93%)]"

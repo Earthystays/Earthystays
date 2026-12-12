@@ -22,8 +22,12 @@ export function appOrigin(): string {
   return "http://localhost:3001";
 }
 
-export async function sendEmail(to: string, subject: string, lines: string[]): Promise<void> {
-  if (!process.env.RESEND_API_KEY || !to) return;
+/** Returns whether the email was actually dispatched (false when RESEND_API_KEY
+ *  is unset, `to` is empty, or the request itself failed) — existing callers
+ *  fire-and-forget this and don't need the result, but new callers that
+ *  report back to an admin (e.g. a "send confirmation" button) do. */
+export async function sendEmail(to: string, subject: string, lines: string[]): Promise<boolean> {
+  if (!process.env.RESEND_API_KEY || !to) return false;
   try {
     await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -38,8 +42,10 @@ export async function sendEmail(to: string, subject: string, lines: string[]): P
         text: lines.join("\n"),
       }),
     });
+    return true;
   } catch (err) {
     console.error("[notify] email send failed", err);
+    return false;
   }
 }
 
@@ -148,6 +154,47 @@ export async function notifyHostOfListingReview(
       `Edit and resubmit: ${appOrigin()}/host/listings`,
     ]);
   }
+}
+
+/**
+ * Admin Bookings (Phase 1) — manually triggered from the booking detail
+ * page ("Email confirmation" button), never automatic on status change,
+ * since this is an offline/manually-finalised booking business and the
+ * admin decides when the guest should be told. Takes plain fields rather
+ * than a Drizzle row so this module stays independent of which booking
+ * backend fetched them.
+ */
+export async function notifyGuestOfBookingConfirmation(input: {
+  to: string;
+  guestName: string;
+  bookingNumber: string;
+  propertyName: string;
+  propertyPlace?: string | null;
+  checkIn: string;
+  checkOut: string;
+  finalAmountRupees: number;
+  balanceDueRupees: number;
+}): Promise<boolean> {
+  const firstName = input.guestName.trim().split(" ")[0] || "there";
+  const inr = (rupees: number) => `₹${Math.round(rupees).toLocaleString("en-IN")}`;
+  const place = input.propertyPlace ? `, ${input.propertyPlace}` : "";
+
+  return sendEmail(input.to, `Booking confirmed — ${input.propertyName} (${input.bookingNumber})`, [
+    `Hi ${firstName},`,
+    "",
+    `Your booking at ${input.propertyName}${place} is confirmed.`,
+    "",
+    `Booking number: ${input.bookingNumber}`,
+    `Check-in: ${input.checkIn}`,
+    `Check-out: ${input.checkOut}`,
+    `Total amount: ${inr(input.finalAmountRupees)}`,
+    input.balanceDueRupees > 0
+      ? `Balance due before/at check-in: ${inr(input.balanceDueRupees)}`
+      : "Balance: fully paid.",
+    "",
+    "We look forward to hosting you. Reply to this email if you have any questions before your stay.",
+    "— Earthy Stays",
+  ]);
 }
 
 /** Admin handed an existing listing to a host → welcome them aboard. */

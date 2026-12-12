@@ -1,23 +1,31 @@
 /**
- * Admin booking service — Phase 1.
+ * Admin booking service — Phase 1 (manual/offline booking aggregator).
  *
  * Separate from ./service.ts on purpose: ./service.ts is the pre-existing,
  * gateway-oriented, guest-checkout flow (15-minute hold, webhook-verified
- * confirmation, commission-based pricing) — untouched by Phase 1 and left
- * dormant for a future online-payment phase. This module is the new,
- * parallel path for ADMIN-created bookings: a configurable (default 72h)
- * hold, manual payment confirmation, and Host Net Rate + Earthy Markup (or
- * direct Guest Price) pricing — never commission.
+ * confirmation, commission-based pricing) — untouched and left dormant for a
+ * future online-payment phase. This module is the parallel path for
+ * ADMIN-created bookings: flat accommodation/discount/charges pricing (no
+ * GST shown), multiple manually-logged payment receipts, and a Tentative
+ * status that never blocks the calendar.
  *
- *   createAdminBooking()      → property eligibility + date availability +
- *                                guest find-or-create + pricing snapshot,
- *                                then (one txn) booking (PENDING_PAYMENT) +
- *                                active inventory_hold + UNPAID payment.
- *   confirmPaymentManually()  → (one txn, atomically) payment→PAID,
- *                                booking→CONFIRMED, hold→converted. No code
- *                                path can leave these three inconsistent.
- *   cancelBooking()           → (one txn) booking→CANCELLED, hold→released.
- *                                Dates become available immediately.
+ *   createAdminBooking()      → property eligibility only (no date-overlap
+ *                                check — Tentative bookings never block, so
+ *                                overlapping Tentative bookings are allowed
+ *                                by design) + guest find-or-create, then one
+ *                                txn: booking (TENTATIVE) + an optional first
+ *                                booking_payments row. Creates NO
+ *                                inventory_hold and never touches the
+ *                                gateway-oriented `payments` table.
+ *   confirmPaymentManually()  → LEGACY — part of the dormant gateway flow's
+ *                                PENDING_PAYMENT→CONFIRMED transition. Not
+ *                                called by the admin Bookings UI; a
+ *                                Tentative→Confirmed transition (which is
+ *                                where a blocking inventory_hold gets
+ *                                created) is separate, forthcoming work.
+ *   cancelBooking()           → (one txn) booking→CANCELLED, hold→released
+ *                                if one exists. Dates become available
+ *                                immediately.
  *   extendHold()               → (one txn) hold.expires_at updated + a
  *                                hold_extensions audit row written.
  *   expireStaleHolds()         → re-exported from ./service.ts — the same
@@ -34,19 +42,15 @@ import * as schema from "../../db/schema";
 import { INTERNAL_EARTHY_USER_ID } from "../../db/internal-entity";
 import { buildCancellationSnapshot } from "../finance/cancellation-policies";
 import { FINANCE_DEFAULTS } from "../finance/config";
+import { TAX_RULE_VERSION } from "../finance/tax";
 import { type AuditSink, consoleAuditSink } from "./audit";
 import { formatBookingNumber } from "./booking-number";
 import { BookingError } from "./errors";
-import { isDateRangeAvailable, isLiveOnWebsite } from "./eligibility";
-import { findOrCreateGuest } from "./guest-matching";
-import { defaultHoldExpiresAt } from "./hold-config";
+import { isLiveOnWebsite } from "./eligibility";
+import { findOrCreateGuest, type FindOrCreateGuestInput } from "./guest-matching";
 import { nightsBetween } from "./overlap";
-import { computeBookingPricing, type PricingInput } from "./pricing";
 
 export { expireHolds as expireStaleHolds } from "./service";
-
-/** Postgres exclusion-violation SQLSTATE — same guard as ./service.ts. */
-const EXCLUSION_VIOLATION = "23P01";
 
 export type AdminBookingDeps = {
   db: Database;
@@ -54,30 +58,55 @@ export type AdminBookingDeps = {
   now?: () => Date;
 };
 
+/**
+ * Admin Bookings UI — flat pricing input (NOT Host-Net-Rate/Markup, no GST
+ * shown). Final Booking Amount = accommodation − discount + additional
+ * charges. All figures in integer paise.
+ */
 export type CreateAdminBookingInput = {
   propertySlug: string;
   checkIn: string; // YYYY-MM-DD
   checkOut: string; // YYYY-MM-DD
-  guestsCount: number;
-  guest: { fullName: string; phone: string; email: string };
-  pricing: PricingInput;
+  adultsCount: number;
+  childrenCount: number;
+  guest: FindOrCreateGuestInput;
+  accommodationAmountPaise: number;
+  discountPaise: number;
+  additionalChargesPaise: number;
+  securityDepositPaise: number;
+  bookingSource: (typeof schema.bookingSource.enumValues)[number];
+  internalNotes?: string | null;
+  /** Logged as the first booking_payments row when > 0. */
+  initialPayment?: {
+    amountPaise: number;
+    paidAt: Date;
+    method: (typeof schema.bookingPaymentMethod.enumValues)[number];
+    referenceId?: string | null;
+    notes?: string | null;
+  } | null;
   createdByAdminId: string;
-  /** Overrides the 72h default (see hold-config.ts). */
-  holdExpiresAt?: Date;
   inquiryId?: string | null;
 };
 
 export type CreateAdminBookingResult = {
   bookingId: string;
   bookingNumber: string;
-  holdId: string;
-  paymentId: string;
   guestId: string;
-  guestPricePaise: number;
-  guestTotalPaise: number;
-  holdExpiresAt: Date;
+  finalBookingAmountPaise: number;
+  remainingBalancePaise: number;
 };
 
+/**
+ * Creates a booking in TENTATIVE status. Deliberately does NOT create an
+ * inventory_hold or touch the `payments` obligation table — per the agreed
+ * design, a Tentative booking is just a recorded lead against a property and
+ * dates; it never blocks the calendar, and two Tentative bookings may freely
+ * overlap. The admin resolves any conflict manually when deciding which (if
+ * any) to move to CONFIRMED — that transition is where a blocking
+ * inventory_hold gets created (see the forthcoming status-management work).
+ * Because nothing here blocks on dates, no availability check runs at
+ * creation; only property eligibility (bookable + live) is enforced.
+ */
 export async function createAdminBooking(
   deps: AdminBookingDeps,
   input: CreateAdminBookingInput,
@@ -86,18 +115,34 @@ export async function createAdminBooking(
   const audit = deps.audit ?? consoleAuditSink;
   const { db } = deps;
 
-  if (!Number.isInteger(input.guestsCount) || input.guestsCount < 1) {
-    throw new BookingError("INVALID_GUEST_COUNT", "guestsCount must be >= 1");
+  const adultsCount = input.adultsCount;
+  const childrenCount = input.childrenCount;
+  if (!Number.isInteger(adultsCount) || adultsCount < 1) {
+    throw new BookingError("INVALID_GUEST_COUNT", "adultsCount must be >= 1");
+  }
+  if (!Number.isInteger(childrenCount) || childrenCount < 0) {
+    throw new BookingError("INVALID_GUEST_COUNT", "childrenCount must be >= 0");
+  }
+  for (const [label, value] of [
+    ["accommodationAmountPaise", input.accommodationAmountPaise],
+    ["discountPaise", input.discountPaise],
+    ["additionalChargesPaise", input.additionalChargesPaise],
+    ["securityDepositPaise", input.securityDepositPaise],
+  ] as const) {
+    if (!Number.isInteger(value) || value < 0) {
+      throw new BookingError("INVALID_PRICING", `${label} must be a non-negative integer (paise), got ${value}`);
+    }
   }
 
-  // ── Eligibility: LIVE ON WEBSITE + BOOKABLE (dates checked separately next) ──
+  // ── Eligibility: LIVE ON WEBSITE + BOOKABLE. No date-availability check —
+  // Tentative bookings never block, so overlapping Tentative bookings are
+  // allowed by design. ──
   const property = await db.query.properties.findFirst({ where: eq(schema.properties.slug, input.propertySlug) });
   if (!property) throw new BookingError("PROPERTY_NOT_FOUND", input.propertySlug);
   if (!property.isBookable || !isLiveOnWebsite(property.slug)) {
     throw new BookingError("PROPERTY_NOT_ELIGIBLE", `${property.slug} is not Live+Bookable`);
   }
 
-  // ── Requested dates available (legacy blocked-dates.json ∪ inventory_holds) ──
   let nights: number;
   try {
     nights = nightsBetween(input.checkIn, input.checkOut);
@@ -105,114 +150,135 @@ export async function createAdminBooking(
     throw new BookingError("INVALID_DATES", err instanceof Error ? err.message : String(err));
   }
   if (nights < 1) throw new BookingError("INVALID_DATES", "at least one night required");
-  const availability = await isDateRangeAvailable(db, property.slug, input.checkIn, input.checkOut, now);
-  if (!availability.available) {
-    throw new BookingError(
-      "INVENTORY_UNAVAILABLE",
-      `${property.slug} is not available for ${input.checkIn}–${input.checkOut} (conflicts: ${availability.conflictingDates.join(", ")})`,
-    );
+
+  const finalBookingAmountPaise =
+    input.accommodationAmountPaise - input.discountPaise + input.additionalChargesPaise;
+  if (finalBookingAmountPaise < 0) {
+    throw new BookingError("INVALID_PRICING", "discount cannot exceed accommodation plus additional charges");
   }
 
-  // ── Pricing: Host Net Rate + Earthy Markup, or direct Guest Price. No commission. ──
-  const pricing = computeBookingPricing(input.pricing, nights, now);
-
-  const holdExpiresAt = input.holdExpiresAt ?? defaultHoldExpiresAt(now);
   const isInternalInventory = property.hostId == null;
   const hostId = property.hostId ?? (await internalEarthyUserId(db));
-
   const policyType = property.cancellationPolicy ?? FINANCE_DEFAULTS.propertyCancellationPolicy;
 
-  try {
-    return await db.transaction(async (tx) => {
-      const { id: guestId } = await findOrCreateGuest(tx, input.guest);
+  // No GST in the admin Bookings UI (Phase 1) — snapshot a zero-rate entry so
+  // the NOT NULL gst_rate_bps / tax_snapshot columns still hold something
+  // self-describing, without surfacing tax anywhere above this function.
+  const zeroTaxSnapshot = {
+    category: "accommodation" as const,
+    version: TAX_RULE_VERSION,
+    rateBps: 0,
+    ruleId: null,
+    thresholdPaise: null,
+    perUnitPerDayPaise: null,
+    taxableAmountPaise: input.accommodationAmountPaise,
+    gstPaise: 0,
+    pendingCaConfirmation: false,
+    snapshotAt: now.toISOString(),
+  };
 
-      const [{ seq }] = (await tx.execute(
-        sql`select nextval('booking_number_seq') as seq`,
-      )) as unknown as Array<{ seq: number }>;
-      const bookingNumber = formatBookingNumber(Number(seq), now);
+  return db.transaction(async (tx) => {
+    const { id: guestId } = await findOrCreateGuest(tx, input.guest);
 
-      const [booking] = await tx
-        .insert(schema.bookings)
-        .values({
-          bookingNumber,
-          inquiryId: input.inquiryId ?? null,
-          kind: "property",
-          guestId,
-          hostId,
-          propertyId: property.slug,
-          checkIn: input.checkIn,
-          checkOut: input.checkOut,
-          guestsCount: input.guestsCount,
-          unitsCount: 1,
-          currency: "INR",
-          guestPricePaise: pricing.guestPricePaise,
-          guestTotalPaise: pricing.guestTotalPaise,
-          pricingEntryMode: pricing.pricingEntryMode,
-          hostNetRatePaise: pricing.hostNetRatePaise,
-          earthyMarkupPaise: pricing.earthyMarkupPaise,
-          // commissionBps / commissionSnapshot intentionally left null — Phase 1
-          // never uses a commission model.
-          bookingStatus: "PENDING_PAYMENT",
-          paymentStatus: "UNPAID",
-          payoutStatus: "NOT_ELIGIBLE",
-          financialStatus: "OPEN",
-          cancellationPolicyType: policyType,
-          cancellationPolicySnapshot: buildCancellationSnapshot(policyType, now),
-          gstRateBps: pricing.gstRateBps,
-          taxSnapshot: pricing.taxSnapshot,
-          isInternalInventory,
-          createdByAdminId: input.createdByAdminId,
-          holdExpiresAt,
-        })
-        .returning({ id: schema.bookings.id });
+    const [{ seq }] = (await tx.execute(
+      sql`select nextval('booking_number_seq') as seq`,
+    )) as unknown as Array<{ seq: number }>;
+    const bookingNumber = formatBookingNumber(Number(seq), now);
 
-      const [hold] = await tx
-        .insert(schema.inventoryHolds)
-        .values({
-          bookingId: booking.id,
-          inventoryType: "property",
-          inventoryId: property.slug,
-          startDate: new Date(`${input.checkIn}T00:00:00.000Z`),
-          endDate: new Date(`${input.checkOut}T00:00:00.000Z`),
-          unitsCount: 1,
-          expiresAt: holdExpiresAt,
-          status: "active",
-        })
-        .returning({ id: schema.inventoryHolds.id });
-
-      const [payment] = await tx
-        .insert(schema.payments)
-        .values({
-          bookingId: booking.id,
-          kind: "full",
-          amountPaise: pricing.guestTotalPaise,
-          currency: "INR",
-          status: "UNPAID",
-          idempotencyKey: `admin-${booking.id}`,
-        })
-        .returning({ id: schema.payments.id });
-
-      await audit.emit({ action: "booking.created", entity: "booking", entityId: booking.id, actorKind: "admin", actorId: input.createdByAdminId, at: now.toISOString(), metadata: { bookingNumber, source: "admin" } });
-      await audit.emit({ action: "hold.created", entity: "inventory_hold", entityId: hold.id, actorKind: "admin", actorId: input.createdByAdminId, at: now.toISOString(), metadata: { expiresAt: holdExpiresAt.toISOString() } });
-      await audit.emit({ action: "payment.created", entity: "payment", entityId: payment.id, actorKind: "system", at: now.toISOString(), metadata: { amountPaise: pricing.guestTotalPaise } });
-
-      return {
-        bookingId: booking.id,
+    const [booking] = await tx
+      .insert(schema.bookings)
+      .values({
         bookingNumber,
-        holdId: hold.id,
-        paymentId: payment.id,
+        inquiryId: input.inquiryId ?? null,
+        kind: "property",
         guestId,
-        guestPricePaise: pricing.guestPricePaise,
-        guestTotalPaise: pricing.guestTotalPaise,
-        holdExpiresAt,
-      };
-    });
-  } catch (err: unknown) {
-    if (isExclusionViolation(err)) {
-      throw new BookingError("INVENTORY_UNAVAILABLE", "those dates were just taken by another booking");
+        hostId,
+        propertyId: property.slug,
+        checkIn: input.checkIn,
+        checkOut: input.checkOut,
+        guestsCount: adultsCount + childrenCount,
+        unitsCount: 1,
+        currency: "INR",
+        // Accommodation Amount is stored in the pre-existing guest_price_paise
+        // column; guest_total_paise mirrors Final Booking Amount since no GST
+        // is added on top of it in this flow.
+        guestPricePaise: input.accommodationAmountPaise,
+        guestTotalPaise: finalBookingAmountPaise,
+        pricingEntryMode: "direct_price",
+        hostNetRatePaise: null,
+        earthyMarkupPaise: null,
+        discountPaise: input.discountPaise,
+        additionalChargesPaise: input.additionalChargesPaise,
+        securityDepositPaise: input.securityDepositPaise,
+        finalBookingAmountPaise,
+        bookingSource: input.bookingSource,
+        internalNotes: input.internalNotes ?? null,
+        bookingStatus: "TENTATIVE",
+        paymentStatus: "UNPAID",
+        payoutStatus: "NOT_ELIGIBLE",
+        financialStatus: "OPEN",
+        cancellationPolicyType: policyType,
+        cancellationPolicySnapshot: buildCancellationSnapshot(policyType, now),
+        gstRateBps: 0,
+        taxSnapshot: zeroTaxSnapshot,
+        isInternalInventory,
+        createdByAdminId: input.createdByAdminId,
+      })
+      .returning({ id: schema.bookings.id });
+
+    let paidSoFarPaise = 0;
+    if (input.initialPayment && input.initialPayment.amountPaise > 0) {
+      const [paymentRecord] = await tx
+        .insert(schema.bookingPayments)
+        .values({
+          bookingId: booking.id,
+          amountPaise: input.initialPayment.amountPaise,
+          paidAt: input.initialPayment.paidAt,
+          method: input.initialPayment.method,
+          referenceId: input.initialPayment.referenceId ?? null,
+          notes: input.initialPayment.notes ?? null,
+          recordedByAdminId: input.createdByAdminId,
+        })
+        .returning({ id: schema.bookingPayments.id });
+      paidSoFarPaise = input.initialPayment.amountPaise;
+
+      const paymentStatus =
+        paidSoFarPaise >= finalBookingAmountPaise && finalBookingAmountPaise > 0
+          ? "PAID"
+          : paidSoFarPaise > 0
+            ? "PARTIALLY_PAID"
+            : "UNPAID";
+      await tx.update(schema.bookings).set({ paymentStatus, updatedAt: now }).where(eq(schema.bookings.id, booking.id));
+
+      await audit.emit({
+        action: "payment.created",
+        entity: "payment",
+        entityId: paymentRecord.id,
+        actorKind: "admin",
+        actorId: input.createdByAdminId,
+        at: now.toISOString(),
+        metadata: { amountPaise: input.initialPayment.amountPaise, bookingId: booking.id },
+      });
     }
-    throw err;
-  }
+
+    await audit.emit({
+      action: "booking.created",
+      entity: "booking",
+      entityId: booking.id,
+      actorKind: "admin",
+      actorId: input.createdByAdminId,
+      at: now.toISOString(),
+      metadata: { bookingNumber, source: "admin", bookingStatus: "TENTATIVE" },
+    });
+
+    return {
+      bookingId: booking.id,
+      bookingNumber,
+      guestId,
+      finalBookingAmountPaise,
+      remainingBalancePaise: finalBookingAmountPaise - paidSoFarPaise,
+    };
+  });
 }
 
 /**
@@ -361,8 +427,4 @@ async function internalEarthyUserId(db: Database): Promise<string> {
     throw new BookingError("HOST_NOT_FOUND", `internal Earthy user ${INTERNAL_EARTHY_USER_ID} is not seeded`);
   }
   return internal.id;
-}
-
-function isExclusionViolation(err: unknown): boolean {
-  return typeof err === "object" && err !== null && "code" in err && (err as { code?: string }).code === EXCLUSION_VIOLATION;
 }

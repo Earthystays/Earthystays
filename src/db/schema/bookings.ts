@@ -38,6 +38,7 @@ import { createdAt, updatedAt, uuidDefault } from "./_shared";
 import {
   actorKind,
   bookingKind,
+  bookingSource,
   bookingStatus,
   cancellationPolicy,
   financialStatus,
@@ -148,6 +149,26 @@ export const bookings = pgTable(
     /** Phase 1 minimal audit: which admin created this booking. Null for any
      *  future guest-self-service booking path (out of Phase 1 scope). */
     createdByAdminId: text("created_by_admin_id").references(() => users.id),
+
+    /* ── Admin Bookings UI (manual/offline aggregator flow) ────────────
+     * A separate, flat pricing model from the Host-Net-Rate/Markup/GST
+     * fields above: Final Booking Amount = Accommodation (guest_price_paise)
+     * − Discount + Additional Charges. No tax is shown or applied here
+     * (gst_rate_bps/tax_snapshot above are still populated, at 0%, purely to
+     * satisfy their NOT NULL constraints). Security deposit is tracked
+     * separately and is never counted as accommodation revenue. Actual
+     * payments received live in booking_payments, not here or in `payments`.
+     */
+    discountPaise: bigint("discount_paise", { mode: "number" }).notNull().default(0),
+    additionalChargesPaise: bigint("additional_charges_paise", { mode: "number" }).notNull().default(0),
+    securityDepositPaise: bigint("security_deposit_paise", { mode: "number" }).notNull().default(0),
+    /** Nullable (not every booking-creation path populates it, e.g. the
+     *  dormant ./service.ts gateway flow) — always set by createAdminBooking. */
+    finalBookingAmountPaise: bigint("final_booking_amount_paise", { mode: "number" }),
+
+    bookingSource: bookingSource("booking_source"),
+    /** Staff-only: never exposed on any guest-facing route. */
+    internalNotes: text("internal_notes"),
 
     createdAt,
     updatedAt,

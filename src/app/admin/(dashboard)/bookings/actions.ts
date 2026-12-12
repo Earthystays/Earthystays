@@ -38,6 +38,8 @@ import { requireAdmin } from "@/lib/admin-auth";
 import { logAdminAction } from "@/lib/admin-audit";
 import { getDb } from "@/db/client";
 import { ADMIN_SYSTEM_USER_ID } from "@/db/admin-entity";
+import { rupeesToPaise } from "@/db/schema";
+import * as schema from "@/db/schema";
 import {
   createAdminBooking,
   confirmPaymentManually,
@@ -45,41 +47,28 @@ import {
   extendHold,
 } from "@/lib/booking/admin-service";
 import { BookingError } from "@/lib/booking/errors";
-import type { PricingInput } from "@/lib/booking/pricing";
 
 function revalidateBookingPaths(bookingId?: string) {
   revalidatePath("/admin/bookings");
   if (bookingId) revalidatePath(`/admin/bookings/${bookingId}`);
 }
 
-/** Parses paise-denominated form fields as non-negative integers. Throws a
- *  human-readable error (surfaced via the ?error= redirect param) rather
- *  than letting a malformed amount reach admin-service as NaN. */
-function parsePaise(formData: FormData, field: string): number {
+/** Parses a rupee-denominated form field (e.g. "4500.50") into non-negative
+ *  integer paise. Throws a human-readable error (surfaced via the ?error=
+ *  redirect param) rather than letting a malformed amount reach
+ *  admin-service as NaN. Blank/missing is treated as 0 — every money field
+ *  on the Create Booking form except accommodationAmount is optional. */
+function parseRupees(formData: FormData, field: string, { required = false } = {}): number {
   const raw = String(formData.get(field) ?? "").trim();
-  const value = Number(raw);
-  if (!Number.isInteger(value) || value < 0) {
-    throw new Error(`${field} must be a non-negative whole number of paise, got "${raw}"`);
+  if (!raw) {
+    if (required) throw new Error(`${field} is required`);
+    return 0;
   }
-  return value;
-}
-
-function parsePricingInput(formData: FormData): PricingInput {
-  const mode = String(formData.get("pricingMode") ?? "");
-  if (mode === "host_net_plus_markup") {
-    return {
-      mode,
-      hostNetRatePaise: parsePaise(formData, "hostNetRatePaise"),
-      earthyMarkupPaise: parsePaise(formData, "earthyMarkupPaise"),
-    };
+  const rupees = Number(raw);
+  if (!Number.isFinite(rupees) || rupees < 0) {
+    throw new Error(`${field} must be a non-negative amount, got "${raw}"`);
   }
-  if (mode === "direct_price") {
-    return {
-      mode,
-      guestPricePaise: parsePaise(formData, "guestPricePaise"),
-    };
-  }
-  throw new Error(`pricingMode must be "host_net_plus_markup" or "direct_price", got "${mode}"`);
+  return rupeesToPaise(rupees);
 }
 
 function bookingErrorMessage(err: unknown): string {
@@ -90,36 +79,91 @@ function bookingErrorMessage(err: unknown): string {
       : String(err);
 }
 
+function field(formData: FormData, name: string): string {
+  return String(formData.get(name) ?? "").trim();
+}
+
 export async function createAdminBookingAction(formData: FormData): Promise<void> {
   await requireAdmin();
 
-  const propertySlug = String(formData.get("propertySlug") ?? "").trim();
-  const checkIn = String(formData.get("checkIn") ?? "").trim();
-  const checkOut = String(formData.get("checkOut") ?? "").trim();
-  const guestsCount = Number(formData.get("guestsCount") ?? "0");
-  const guestFullName = String(formData.get("guestFullName") ?? "").trim();
-  const guestPhone = String(formData.get("guestPhone") ?? "").trim();
-  const guestEmail = String(formData.get("guestEmail") ?? "").trim();
-  const inquiryIdRaw = String(formData.get("inquiryId") ?? "").trim();
-  const holdHoursRaw = String(formData.get("holdHours") ?? "").trim();
+  const propertySlug = field(formData, "propertySlug");
+  const checkIn = field(formData, "checkIn");
+  const checkOut = field(formData, "checkOut");
+  const adultsCount = Number(field(formData, "adultsCount") || "0");
+  const childrenCount = Number(field(formData, "childrenCount") || "0");
+
+  const guestFullName = field(formData, "guestFullName");
+  const guestPhone = field(formData, "guestPhone");
+  const guestWhatsapp = field(formData, "guestWhatsapp");
+  const guestEmail = field(formData, "guestEmail");
+  const guestAddress = field(formData, "guestAddress");
+  const guestCity = field(formData, "guestCity");
+  const guestState = field(formData, "guestState");
+  const guestCountry = field(formData, "guestCountry");
+
+  const inquiryIdRaw = field(formData, "inquiryId");
+  const bookingSourceRaw = field(formData, "bookingSource");
+  const internalNotes = field(formData, "internalNotes");
+
+  const advanceReceivedPaise = parseRupees(formData, "advanceReceived");
+  const paymentDateRaw = field(formData, "paymentDate");
+  const paymentMethodRaw = field(formData, "paymentMethod");
+  const paymentReferenceId = field(formData, "paymentReferenceId");
+  const paymentNotes = field(formData, "paymentNotes");
 
   let result;
   try {
-    const pricing = parsePricingInput(formData);
+    const accommodationAmountPaise = parseRupees(formData, "accommodationAmount", { required: true });
+    const discountPaise = parseRupees(formData, "discountAmount");
+    const additionalChargesPaise = parseRupees(formData, "additionalCharges");
+    const securityDepositPaise = parseRupees(formData, "securityDeposit");
+
+    const bookingSourceValues: readonly string[] = schema.bookingSource.enumValues;
+    if (!bookingSourceValues.includes(bookingSourceRaw)) {
+      throw new Error(`bookingSource must be one of ${bookingSourceValues.join(", ")}, got "${bookingSourceRaw}"`);
+    }
+    let initialPayment: Parameters<typeof createAdminBooking>[1]["initialPayment"] = null;
+    if (advanceReceivedPaise > 0) {
+      const paymentMethodValues: readonly string[] = schema.bookingPaymentMethod.enumValues;
+      if (!paymentMethodValues.includes(paymentMethodRaw)) {
+        throw new Error(`paymentMethod must be one of ${paymentMethodValues.join(", ")}, got "${paymentMethodRaw}"`);
+      }
+      initialPayment = {
+        amountPaise: advanceReceivedPaise,
+        paidAt: paymentDateRaw ? new Date(`${paymentDateRaw}T00:00:00.000Z`) : new Date(),
+        method: paymentMethodRaw as (typeof schema.bookingPaymentMethod.enumValues)[number],
+        referenceId: paymentReferenceId || null,
+        notes: paymentNotes || null,
+      };
+    }
+
     result = await createAdminBooking(
       { db: getDb() },
       {
         propertySlug,
         checkIn,
         checkOut,
-        guestsCount,
-        guest: { fullName: guestFullName, phone: guestPhone, email: guestEmail },
-        pricing,
+        adultsCount,
+        childrenCount,
+        guest: {
+          fullName: guestFullName,
+          phone: guestPhone,
+          email: guestEmail || undefined,
+          whatsapp: guestWhatsapp || undefined,
+          address: guestAddress || undefined,
+          city: guestCity || undefined,
+          state: guestState || undefined,
+          country: guestCountry || undefined,
+        },
+        accommodationAmountPaise,
+        discountPaise,
+        additionalChargesPaise,
+        securityDepositPaise,
+        bookingSource: bookingSourceRaw as (typeof schema.bookingSource.enumValues)[number],
+        internalNotes: internalNotes || null,
+        initialPayment,
         createdByAdminId: ADMIN_SYSTEM_USER_ID,
         inquiryId: inquiryIdRaw || null,
-        holdExpiresAt: holdHoursRaw
-          ? new Date(Date.now() + Number(holdHoursRaw) * 60 * 60 * 1000)
-          : undefined,
       },
     );
   } catch (err) {

@@ -60,7 +60,17 @@ export async function searchGuests(
 export type FindOrCreateGuestInput = {
   fullName: string;
   phone: string; // required — the dedup key
-  email: string;
+  /** Optional — the admin Bookings UI never requires a guest email. When
+   *  absent, a synthetic, never-emailed placeholder is stored instead (see
+   *  below) so the NOT NULL users.email column still holds something unique
+   *  and traceable back to the phone, without widening that constraint for
+   *  every other caller of the `users` table. */
+  email?: string;
+  whatsapp?: string;
+  address?: string;
+  city?: string;
+  state?: string;
+  country?: string;
 };
 
 /**
@@ -85,12 +95,18 @@ export async function findOrCreateGuest(
   if (existing) return { id: existing.id, created: false };
 
   const id = `usr_${normalized}`; // stable, deterministic, human-legible id
+  const email = input.email?.trim().toLowerCase() || `${normalized}@guest.earthystays.internal`;
   await tx.insert(schema.users).values({
     id,
     fullName: input.fullName,
     phone: input.phone,
     phoneNormalized: normalized,
-    email: input.email.trim().toLowerCase(),
+    email,
+    whatsapp: input.whatsapp?.trim() || null,
+    address: input.address?.trim() || null,
+    city: input.city?.trim() || null,
+    state: input.state?.trim() || null,
+    country: input.country?.trim() || null,
     role: "guest",
   });
   return { id, created: true };

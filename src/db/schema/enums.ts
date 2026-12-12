@@ -81,12 +81,18 @@ export const cancellationPolicy = pgEnum("cancellation_policy", [
 /* ── Booking state (three independent axes) ───────────────────────────── */
 
 export const bookingStatus = pgEnum("booking_status", [
-  "PENDING_PAYMENT",
+  "PENDING_PAYMENT", // dormant gateway-checkout flow only (src/lib/booking/service.ts) — never set by the admin Bookings UI
   "CONFIRMED",
   "CANCELLED",
   "CHECKED_IN",
   "COMPLETED",
   "EXPIRED",
+  // Admin Bookings UI (Phase 1, manual/offline aggregator flow) — added
+  // alongside the values above rather than renaming them, since the
+  // pre-existing gateway flow and its tests assert on PENDING_PAYMENT.
+  "TENTATIVE",
+  "CHECKED_OUT",
+  "NO_SHOW",
 ]);
 
 export const paymentStatus = pgEnum("payment_status", [
@@ -97,6 +103,29 @@ export const paymentStatus = pgEnum("payment_status", [
   "REFUND_PENDING",
   "PARTIALLY_REFUNDED",
   "REFUNDED",
+  "PARTIALLY_PAID", // admin Bookings UI: sum(booking_payments) < final_booking_amount_paise
+]);
+
+/** Admin Bookings UI — how a lead first reached Earthy Stays. */
+export const bookingSource = pgEnum("booking_source", [
+  "direct",
+  "whatsapp",
+  "instagram",
+  "phone_call",
+  "referral",
+  "repeat_guest",
+  "airbnb",
+  "booking_com",
+  "other",
+]);
+
+/** Admin Bookings UI — method for a manually recorded booking_payments row. */
+export const bookingPaymentMethod = pgEnum("booking_payment_method", [
+  "upi",
+  "bank_transfer",
+  "cash",
+  "payment_gateway",
+  "other",
 ]);
 
 export const payoutStatus = pgEnum("payout_status", [

@@ -40,5 +40,9 @@ export * from "./payments";
 // Phase 1 — admin booking creation audit trail.
 export * from "./hold-extensions";
 
+// Admin Bookings UI — manual/offline payment receipts (separate from the
+// gateway-oriented `payments` table above).
+export * from "./booking-payments";
+
 // Re-export the money/rate helpers so callers can `import { money } from "@/db/schema"`.
 export * from "./_shared";

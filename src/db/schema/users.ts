@@ -41,6 +41,13 @@ export const users = pgTable(
 
     status: userStatus("status").notNull().default("active"),
 
+    /** Admin Bookings UI — guest profile fields (all optional). */
+    whatsapp: text("whatsapp"),
+    address: text("address"),
+    city: text("city"),
+    state: text("state"),
+    country: text("country"),
+
     /** Existing password hash from the JSON store (auth is untouched here). */
     passwordHash: text("password_hash"),
 

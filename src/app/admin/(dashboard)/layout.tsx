@@ -27,6 +27,7 @@ import {
   BarChart3,
   ScrollText,
   CalendarSearch,
+  CalendarPlus,
 } from "lucide-react";
 import { readJson } from "@/lib/storage";
 import { requireAdmin } from "@/lib/admin-auth";
@@ -96,6 +97,13 @@ export default async function AdminLayout({ children }: { children: ReactNode })
           badge: pendingReviews,
         },
         { href: "/admin/availability", label: "Availability", icon: CalendarSearch },
+      ],
+    },
+    {
+      title: "Bookings",
+      items: [
+        // "All Bookings" lands here once the Bookings list UI ships (Phase 2).
+        { href: "/admin/bookings/new", label: "Create Booking", icon: CalendarPlus },
       ],
     },
     {

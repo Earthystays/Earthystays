@@ -31,6 +31,31 @@ export function isLiveOnWebsite(slug: string): boolean {
   return getVillaBySlug(slug) !== undefined;
 }
 
+/**
+ * The admin-controlled half of eligibility (villa edit page's "Bookable in
+ * Admin Bookings" toggle). Updates ONLY properties.is_bookable — never the
+ * legacy data/villas.json store, never anything else on the row. Throws if
+ * no properties row exists for this slug (never silently inserts one; a
+ * legacy villa that hasn't been through the data import has no properties
+ * row yet, and this is not the place to create one).
+ */
+export async function setPropertyBookable(
+  db: Database,
+  slug: string,
+  isBookable: boolean,
+): Promise<void> {
+  const [updated] = await db
+    .update(schema.properties)
+    .set({ isBookable, updatedAt: new Date() })
+    .where(eq(schema.properties.slug, slug))
+    .returning({ slug: schema.properties.slug });
+  if (!updated) {
+    throw new Error(
+      `No properties row for slug "${slug}" — this villa hasn't been through the data import yet.`,
+    );
+  }
+}
+
 export type BookableProperty = {
   slug: string;
   name: string;

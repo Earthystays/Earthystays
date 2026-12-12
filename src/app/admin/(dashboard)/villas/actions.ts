@@ -6,6 +6,34 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { readJson, writeJson } from "@/lib/storage";
 import type { Villa } from "@/lib/types";
+import { getDb } from "@/db/client";
+import { setPropertyBookable } from "@/lib/booking/eligibility";
+
+type ActionResult = { ok: true } | { ok: false; error: string };
+
+/**
+ * The villa edit page's "Bookable in Admin Bookings" toggle. Touches ONLY
+ * properties.is_bookable (Postgres) — never data/villas.json, never the
+ * 7-step wizard's save path. See src/lib/booking/eligibility.ts for why a
+ * missing properties row is a hard error, not an auto-create.
+ */
+export async function setPropertyBookableAction(slug: string, enabled: boolean): Promise<ActionResult> {
+  await requireAdmin();
+  try {
+    await setPropertyBookable(getDb(), slug, enabled);
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+
+  await logAdminAction({
+    action: "property.bookable_changed",
+    entity: "villa",
+    entityId: slug,
+    summary: `Property ${slug} ${enabled ? "enabled" : "disabled"} for Admin Bookings`,
+  });
+  revalidatePath(`/admin/villas/${slug}/edit`);
+  return { ok: true };
+}
 
 export async function deleteVilla(slug: string): Promise<void> {
   await requireAdmin();

@@ -1,5 +1,8 @@
+import { eq } from "drizzle-orm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { getDb } from "@/db/client";
+import * as schema from "@/db/schema";
 import { getVillaBySlugWithHidden } from "@/lib/data/villas";
 import { getAllDestinations } from "@/lib/data/locations";
 import { getAllCollections } from "@/lib/data/collections";
@@ -14,6 +17,7 @@ import {
 import { NewVillaForm } from "../../new/form";
 import { villaToFormValues } from "../../villa-to-values";
 import { UnitsEditor } from "./units-editor";
+import { BookableToggle } from "./bookable-toggle";
 import { getBlockedDatesForProperty } from "@/lib/data/unit-blocked-dates";
 import { getRatesForProperty } from "@/lib/data/unit-rates";
 import { getCustomAmenityNames, getCustomFacilityNames } from "@/lib/data/amenities-store";
@@ -29,6 +33,11 @@ export default async function EditVillaPage({ params }: PageProps) {
   const { slug } = await params;
   const villa = getVillaBySlugWithHidden(slug);
   if (!villa) notFound();
+
+  const propertyRow = await getDb().query.properties.findFirst({
+    where: eq(schema.properties.slug, slug),
+    columns: { isBookable: true },
+  });
 
   const customA = getCustomAmenityNames();
   const customF = getCustomFacilityNames();
@@ -48,6 +57,14 @@ export default async function EditVillaPage({ params }: PageProps) {
           Save to publish your changes. To rename the URL, change the slug — the old slug will redirect through the seed if present.
         </p>
       </header>
+
+      {/* key={slug} forces a remount (not just a prop update) when navigating
+          client-side between two [slug]/edit routes — otherwise this
+          component's useState(initialBookable) never re-initializes for the
+          new slug, and a save can silently fire with the PREVIOUS property's
+          toggle state (reproduced: saving carried over the prior slug's
+          `enabled` value instead of the new page's own). */}
+      <BookableToggle key={slug} slug={slug} initialBookable={propertyRow?.isBookable ?? null} />
 
       <NewVillaForm
         destinations={getAllDestinations().map((d) => ({

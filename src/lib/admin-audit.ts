@@ -26,6 +26,7 @@ export type AuditAction =
   | "property.deleted"
   | "property.approved"
   | "property.rejected"
+  | "property.bookable_changed"
   | "inquiry.status_changed"
   | "inquiry.note_saved"
   | "review.moderated"

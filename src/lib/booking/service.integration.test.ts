@@ -60,7 +60,15 @@ describe.skipIf(!HAS_DB)("booking service (integration)", () => {
     const rows = await db.select({ id: schema.bookings.id }).from(schema.bookings).where(inArray(schema.bookings.propertyId, [PROP]));
     const ids = rows.map((r) => r.id);
     if (ids.length) {
+      // Deepest FK dependents first: payment_discrepancies and
+      // gateway_webhook_events reference payment_attempts/bookings,
+      // payment_attempts references payments, payments and inventory_holds
+      // reference bookings.
+      await db.delete(schema.paymentDiscrepancies).where(inArray(schema.paymentDiscrepancies.bookingId, ids));
+      await db.delete(schema.gatewayWebhookEvents).where(inArray(schema.gatewayWebhookEvents.bookingId, ids));
+      await db.delete(schema.paymentAttempts).where(inArray(schema.paymentAttempts.bookingId, ids));
       await db.delete(schema.inventoryHolds).where(inArray(schema.inventoryHolds.bookingId, ids));
+      await db.delete(schema.payments).where(inArray(schema.payments.bookingId, ids));
       await db.delete(schema.bookings).where(inArray(schema.bookings.id, ids));
     }
   }

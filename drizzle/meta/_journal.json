@@ -29,6 +29,27 @@
       "when": 1787328243268,
       "tag": "0003_phase_d_payments",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797000000000,
+      "tag": "0004_phase1_booking_pricing_eligibility",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797100000000,
+      "tag": "0005_admin_bookings_ui",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797200000000,
+      "tag": "0006_booking_adults_children",
+      "breakpoints": true
     }
   ]
 }

@@ -1,67 +1,77 @@
-// Chunky, rounded "dripping icing" snow — a bumpy cloud-like top
-// silhouette, a thick snow mass, and a handful of fat teardrop icicles
-// with blunt rounded tips (not thin pointed spikes). Modeled on
-// StayVista's seasonal treatment: fewer, bigger, softer shapes read as
-// snow; lots of thin triangles read as spikes.
+// One continuous puffy-cloud-topped, drippy-bottomed snow shape — a
+// single outlined path, not layered gradients/shadows — modeled directly
+// on the StayVista reference: smooth rounded humps on top melting
+// straight into pointed drips of varying depth along the bottom, with a
+// crisp pale-blue outline giving it a flat "sticker" edge.
 
 const VIEW_W = 600;
-const VIEW_H = 120;
+const VIEW_H = 90;
+const MARGIN = 10;
 
-// Top silhouette: a row of rounded bumps, like a cloud bank.
-const BUMP_TROUGH_Y = 24;
-const BUMP_PEAK_Y = 2;
-const BUMP_WIDTH = 54;
-const BUMP_COUNT = Math.ceil((VIEW_W + 20) / BUMP_WIDTH);
+// Top: smooth rounded humps (elliptical arcs), like a row of snowballs.
+const SHOULDER_Y = 34;
+const HUMP_PEAK_Y = 10;
+const HUMP_WIDTH = 58;
+const HUMP_RX = HUMP_WIDTH / 2;
+const HUMP_RY = SHOULDER_Y - HUMP_PEAK_Y;
+const HUMP_COUNT = Math.ceil((VIEW_W + MARGIN * 2) / HUMP_WIDTH);
 
-function topBumpsPath() {
-  let d = `M-10,${BUMP_TROUGH_Y}`;
-  for (let i = 0; i < BUMP_COUNT; i++) {
-    const startX = -10 + i * BUMP_WIDTH;
-    const midX = startX + BUMP_WIDTH / 2;
-    const endX = startX + BUMP_WIDTH;
-    d += ` Q${midX},${BUMP_PEAK_Y} ${endX},${BUMP_TROUGH_Y}`;
+function topHumpsPath(): string {
+  let d = `M${-MARGIN},${SHOULDER_Y}`;
+  for (let i = 0; i < HUMP_COUNT; i++) {
+    const endX = -MARGIN + (i + 1) * HUMP_WIDTH;
+    d += ` A${HUMP_RX},${HUMP_RY} 0 0 1 ${endX},${SHOULDER_Y}`;
   }
   return d;
 }
 
-// Bottom edge of the snow mass — one gentle, low-amplitude wave (not
-// spiky), traced left-to-right.
-const MASS_BASE_Y = 44;
-const BOTTOM_WAVE = `C180,${MASS_BASE_Y + 10} 300,${MASS_BASE_Y - 8} 420,${MASS_BASE_Y + 6} S560,${MASS_BASE_Y - 6} ${VIEW_W + 10},${MASS_BASE_Y}`;
-
-const SNOW_MASS_PATH = `${topBumpsPath()} L${VIEW_W + 10},${BUMP_TROUGH_Y} L${VIEW_W + 10},${MASS_BASE_Y} ${BOTTOM_WAVE} L-10,${MASS_BASE_Y} Z`;
-
+// Bottom: pointed drips of varying depth, with flat shoulder-height gaps
+// between them — some paired close together, some long and isolated,
+// echoing the reference's irregular melt rhythm.
 const DRIPS = [
-  { x: 70, len: 48 },
-  { x: 190, len: 70 },
-  { x: 300, len: 38 },
-  { x: 410, len: 64 },
-  { x: 520, len: 44 },
+  { x: 36, len: 14, hw: 9 },
+  { x: 68, len: 30, hw: 10 },
+  { x: 190, len: 20, hw: 10 },
+  { x: 290, len: 48, hw: 14 },
+  { x: 398, len: 16, hw: 9 },
+  { x: 428, len: 32, hw: 10 },
+  { x: 458, len: 18, hw: 9 },
+  { x: 560, len: 36, hw: 12 },
 ] as const;
 
-function dripPath(x: number, len: number) {
-  const w = 16; // half-width — stays this wide for most of the drip's length
-  const r = 8; // radius of the rounded tip
-  const topY = MASS_BASE_Y - 4;
-  const tipY = MASS_BASE_Y + len;
-  const neckY = tipY - r;
-  // Full width from the snow mass down to 72% of the length, THEN taper
-  // into the rounded tip — a real icicle/drip stays thick and only
-  // narrows right at the very end, not gradually over its whole length.
-  const shoulderY = MASS_BASE_Y + len * 0.72;
-  return `M${x - w},${topY}
-    L${x - w},${shoulderY}
-    Q${x - w},${neckY} ${x - r},${neckY}
-    A${r},${r} 0 0 0 ${x + r},${neckY}
-    Q${x + w},${neckY} ${x + w},${shoulderY}
-    L${x + w},${topY}
-    Z`;
+function bottomDripsPath(): string {
+  // Traced right-to-left (continuing on from the end of the top path).
+  // Each drip stays full-width (parallel sides) for most of its depth and
+  // only tapers to a point in the final third — a real icicle/drip is
+  // fat at the base, not a thin triangle for its whole length.
+  const sorted = [...DRIPS].sort((a, b) => b.x - a.x);
+  let d = "";
+  let cursorX = VIEW_W + MARGIN;
+  for (const drip of sorted) {
+    const rightShoulderX = drip.x + drip.hw;
+    const leftShoulderX = drip.x - drip.hw;
+    const taperStartY = SHOULDER_Y + drip.len * 0.62;
+    const tipY = SHOULDER_Y + drip.len;
+    if (cursorX > rightShoulderX) {
+      d += ` L${rightShoulderX},${SHOULDER_Y}`;
+    }
+    d += ` L${rightShoulderX},${taperStartY}`;
+    d += ` Q${rightShoulderX},${tipY - 4} ${drip.x},${tipY}`;
+    d += ` Q${leftShoulderX},${tipY - 4} ${leftShoulderX},${taperStartY}`;
+    d += ` L${leftShoulderX},${SHOULDER_Y}`;
+    cursorX = leftShoulderX;
+  }
+  d += ` L${-MARGIN},${SHOULDER_Y}`;
+  return d;
 }
 
-/** Chunky snow accumulation with a handful of fat, rounded-tip icicles,
- * laid along the top edge of a container. The caller's container must be
- * `position: relative`; this renders absolutely positioned and bleeds
- * above/below the edge. */
+const SNOW_PATH = `${topHumpsPath()}${bottomDripsPath()} Z`;
+
+/** Snow accumulation with dripping points along the bottom edge, laid
+ * along the top of a container. One continuous outlined shape — a flat,
+ * crisp "sticker" style rather than layered gradients. The caller's
+ * container must be `position: relative`; this renders absolutely
+ * positioned and bleeds above/below the edge. */
 export function SnowIcicleBorder({ className }: { className?: string }) {
   return (
     <svg
@@ -71,65 +81,12 @@ export function SnowIcicleBorder({ className }: { className?: string }) {
       focusable="false"
       className={className}
     >
-      <defs>
-        <linearGradient id="snowDripFill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#FFFFFF" />
-          <stop offset="60%" stopColor="#F2F8FC" />
-          <stop offset="100%" stopColor="#DCEEF7" />
-        </linearGradient>
-        <linearGradient id="snowMassFill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#FFFFFF" />
-          <stop offset="100%" stopColor="#F4F9FC" />
-        </linearGradient>
-      </defs>
-
-      {/* soft shadow pass, offset down — cheap depth cue without a raster render */}
-      <g transform="translate(0,4)" opacity="0.12">
-        <path d={SNOW_MASS_PATH} fill="#203126" />
-        {DRIPS.map((d, i) => (
-          <path key={i} d={dripPath(d.x, d.len)} fill="#203126" />
-        ))}
-      </g>
-
-      {/* drips (drawn first so the snow mass seam sits over their tops) */}
-      {DRIPS.map((d, i) => (
-        <path key={i} d={dripPath(d.x, d.len)} fill="url(#snowDripFill)" />
-      ))}
-      {/* soft blue shading down one side of each drip, for a rounded/icy feel */}
-      {DRIPS.map((d, i) => (
-        <path
-          key={`shade-${i}`}
-          d={`M${d.x + 3},${MASS_BASE_Y} C${d.x + 6},${MASS_BASE_Y + d.len * 0.4} ${d.x + 6},${MASS_BASE_Y + d.len * 0.75} ${d.x + 3},${MASS_BASE_Y + d.len - 4}`}
-          stroke="#CFE6F3"
-          strokeWidth="3"
-          strokeLinecap="round"
-          fill="none"
-          opacity="0.7"
-        />
-      ))}
-      {/* glossy highlight on the opposite side */}
-      {DRIPS.map((d, i) => (
-        <path
-          key={`hl-${i}`}
-          d={`M${d.x - 4},${MASS_BASE_Y + 3} C${d.x - 5},${MASS_BASE_Y + d.len * 0.35} ${d.x - 4},${MASS_BASE_Y + d.len * 0.6} ${d.x - 3},${MASS_BASE_Y + d.len * 0.78}`}
-          stroke="#FFFFFF"
-          strokeWidth="2"
-          strokeLinecap="round"
-          fill="none"
-          opacity="0.9"
-        />
-      ))}
-
-      {/* thick snow mass — bumpy cloud-like top, gentle wavy bottom */}
-      <path d={SNOW_MASS_PATH} fill="url(#snowMassFill)" />
-      <path d={topBumpsPath()} fill="none" stroke="#E7F0F6" strokeWidth="1.5" />
+      <path d={SNOW_PATH} fill="#FFFFFF" stroke="#B9D3EC" strokeWidth="2.5" strokeLinejoin="round" />
 
       {/* sparkle highlights on the snow */}
-      <circle cx="90" cy="10" r="2.2" fill="#FFFFFF" />
-      <circle cx="260" cy="8" r="1.8" fill="#FFFFFF" />
-      <circle cx="440" cy="10" r="2.2" fill="#FFFFFF" />
-      <circle cx="170" cy="14" r="1.4" fill="#FFFFFF" opacity="0.8" />
-      <circle cx="370" cy="14" r="1.4" fill="#FFFFFF" opacity="0.8" />
+      <circle cx="90" cy="20" r="2.2" fill="#FFFFFF" stroke="#B9D3EC" strokeWidth="1" />
+      <circle cx="340" cy="18" r="1.8" fill="#FFFFFF" stroke="#B9D3EC" strokeWidth="1" />
+      <circle cx="510" cy="20" r="2.2" fill="#FFFFFF" stroke="#B9D3EC" strokeWidth="1" />
     </svg>
   );
 }

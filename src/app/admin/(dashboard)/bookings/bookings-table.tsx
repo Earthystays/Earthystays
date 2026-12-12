@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CalendarX } from "lucide-react";
+import { CalendarX, Download } from "lucide-react";
 import { BookingSearch } from "./booking-search";
 
 export type BookingStatus =
@@ -152,8 +152,15 @@ export function BookingsTable({
             <span className="admin-numeric font-semibold text-[#23211C]">{totalCount}</span>{" "}total
           </p>
         </div>
-        <div className="flex flex-1 items-center sm:max-w-md sm:justify-end">
+        <div className="flex flex-1 items-center gap-2 sm:max-w-md sm:justify-end">
           <BookingSearch />
+          <Link
+            href="/api/admin/bookings/export"
+            className="inline-flex shrink-0 items-center gap-2 rounded-full border border-[hsl(38_18%_88%)] bg-white px-3 py-2 text-xs font-medium text-[#4A4235] hover:bg-[hsl(38_30%_93%)]"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Export
+          </Link>
         </div>
       </header>
 

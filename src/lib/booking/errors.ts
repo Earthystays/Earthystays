@@ -19,7 +19,9 @@ export type BookingErrorCode =
   | "BOOKING_NOT_PENDING"
   // Phase 1 (admin booking creation)
   | "PROPERTY_NOT_ELIGIBLE" // not (live on website AND is_bookable)
-  | "INVALID_PRICING"; // Host Net Rate / Earthy Markup / Guest Price malformed
+  | "INVALID_PRICING" // Host Net Rate / Earthy Markup / Guest Price malformed
+  // Admin Bookings UI (status/payment/notes management)
+  | "BOOKING_NOT_FOUND";
 
 export class BookingError extends Error {
   constructor(

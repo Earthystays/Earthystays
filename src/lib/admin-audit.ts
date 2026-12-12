@@ -58,7 +58,11 @@ export type AuditAction =
   | "booking.created"
   | "booking.payment_confirmed"
   | "booking.cancelled"
-  | "booking.hold_extended";
+  | "booking.hold_extended"
+  // Admin Bookings UI — status/payment/notes management (Phase 3)
+  | "booking.status_changed"
+  | "booking.payment_recorded"
+  | "booking.notes_updated";
 
 export type AuditEntry = {
   id: string;

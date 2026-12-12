@@ -45,8 +45,14 @@ import {
   confirmPaymentManually,
   cancelBooking,
   extendHold,
+  updateBookingStatus,
+  recordBookingPayment,
+  updateInternalNotes,
 } from "@/lib/booking/admin-service";
 import { BookingError } from "@/lib/booking/errors";
+import type { BookingStatus } from "./bookings-table";
+
+type ActionResult = { ok: true } | { ok: false; error?: string };
 
 function revalidateBookingPaths(bookingId?: string) {
   revalidatePath("/admin/bookings");
@@ -251,4 +257,95 @@ export async function extendHoldAction(formData: FormData): Promise<void> {
 
   revalidateBookingPaths(bookingId);
   redirect(`/admin/bookings/${bookingId}?extended=1`);
+}
+
+/**
+ * The three Booking Details page mutations — called directly from client
+ * components (not via native `<form action>` navigation), so they return a
+ * plain `{ ok, error? }` result instead of redirecting, matching the
+ * existing `updateInquiryStatus`/`saveInquiryNote` convention in
+ * `inquiries/actions.ts`.
+ */
+export async function updateBookingStatusAction(bookingId: string, status: BookingStatus): Promise<ActionResult> {
+  await requireAdmin();
+  try {
+    await updateBookingStatus({ db: getDb() }, { bookingId, status, actorAdminId: ADMIN_SYSTEM_USER_ID });
+  } catch (err) {
+    return { ok: false, error: bookingErrorMessage(err) };
+  }
+
+  await logAdminAction({
+    action: "booking.status_changed",
+    entity: "booking",
+    entityId: bookingId,
+    summary: `Booking ${bookingId} status changed to ${status}`,
+  });
+  revalidateBookingPaths(bookingId);
+  return { ok: true };
+}
+
+export async function recordBookingPaymentAction(bookingId: string, formData: FormData): Promise<ActionResult> {
+  await requireAdmin();
+
+  // The client (payment-ledger.tsx) converts the entered rupee amount to
+  // integer paise itself before calling this action — "amount" here is
+  // ALREADY paise, unlike the rupee-denominated fields createAdminBookingAction
+  // parses above. Do not run this through parseRupees/rupeesToPaise again.
+  const amountPaise = Number(field(formData, "amount"));
+  const paidAtRaw = field(formData, "paidAt");
+  const methodRaw = field(formData, "method");
+  const referenceId = field(formData, "referenceId");
+  const notes = field(formData, "notes");
+
+  if (!Number.isInteger(amountPaise) || amountPaise <= 0) {
+    return { ok: false, error: "Enter a payment amount greater than zero" };
+  }
+  const paymentMethodValues: readonly string[] = schema.bookingPaymentMethod.enumValues;
+  if (!paymentMethodValues.includes(methodRaw)) {
+    return { ok: false, error: `method must be one of ${paymentMethodValues.join(", ")}` };
+  }
+
+  try {
+    await recordBookingPayment(
+      { db: getDb() },
+      {
+        bookingId,
+        amountPaise,
+        paidAt: paidAtRaw ? new Date(`${paidAtRaw}T00:00:00.000Z`) : new Date(),
+        method: methodRaw as (typeof schema.bookingPaymentMethod.enumValues)[number],
+        referenceId: referenceId || null,
+        notes: notes || null,
+        recordedByAdminId: ADMIN_SYSTEM_USER_ID,
+      },
+    );
+  } catch (err) {
+    return { ok: false, error: bookingErrorMessage(err) };
+  }
+
+  await logAdminAction({
+    action: "booking.payment_recorded",
+    entity: "booking",
+    entityId: bookingId,
+    summary: `Payment of ${amountPaise} paise recorded for booking ${bookingId}`,
+  });
+  revalidateBookingPaths(bookingId);
+  return { ok: true };
+}
+
+export async function updateInternalNotesAction(bookingId: string, notes: string): Promise<ActionResult> {
+  await requireAdmin();
+  try {
+    await updateInternalNotes({ db: getDb() }, { bookingId, notes, actorAdminId: ADMIN_SYSTEM_USER_ID });
+  } catch (err) {
+    return { ok: false, error: bookingErrorMessage(err) };
+  }
+
+  await logAdminAction({
+    action: "booking.notes_updated",
+    entity: "booking",
+    entityId: bookingId,
+    summary: `Internal notes updated for booking ${bookingId}`,
+  });
+  revalidateBookingPaths(bookingId);
+  return { ok: true };
 }

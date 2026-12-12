@@ -81,6 +81,13 @@ export const bookings = pgTable(
     experienceDate: timestamp("experience_date", { withTimezone: true }),
 
     guestsCount: integer("guests_count").notNull().default(1),
+    /** Admin Bookings UI — the adults/children split behind guestsCount
+     *  (guestsCount = adultsCount + childrenCount for property bookings).
+     *  Nullable: rows created before this column existed have no split on
+     *  record; the detail page falls back to treating guestsCount as all
+     *  adults for those. */
+    adultsCount: integer("adults_count"),
+    childrenCount: integer("children_count"),
     unitsCount: integer("units_count").notNull().default(1),
 
     currency: char("currency", { length: 3 }).notNull().default("INR"),

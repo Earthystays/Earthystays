@@ -46,7 +46,7 @@ import { TAX_RULE_VERSION } from "../finance/tax";
 import { type AuditSink, consoleAuditSink } from "./audit";
 import { formatBookingNumber } from "./booking-number";
 import { BookingError } from "./errors";
-import { isLiveOnWebsite } from "./eligibility";
+import { isDateRangeAvailable, isLiveOnWebsite } from "./eligibility";
 import { findOrCreateGuest, type FindOrCreateGuestInput } from "./guest-matching";
 import { nightsBetween } from "./overlap";
 
@@ -197,6 +197,8 @@ export async function createAdminBooking(
         checkIn: input.checkIn,
         checkOut: input.checkOut,
         guestsCount: adultsCount + childrenCount,
+        adultsCount,
+        childrenCount,
         unitsCount: 1,
         currency: "INR",
         // Accommodation Amount is stored in the pre-existing guest_price_paise
@@ -278,6 +280,205 @@ export async function createAdminBooking(
       finalBookingAmountPaise,
       remainingBalancePaise: finalBookingAmountPaise - paidSoFarPaise,
     };
+  });
+}
+
+/** Postgres exclusion-violation SQLSTATE — same guard ./service.ts used for
+ *  its own hold inserts; reinstated here since this is the one admin-Bookings
+ *  function that creates/reactivates a hold. */
+const EXCLUSION_VIOLATION = "23P01";
+function isExclusionViolation(err: unknown): boolean {
+  return typeof err === "object" && err !== null && "code" in err && (err as { code?: string }).code === EXCLUSION_VIOLATION;
+}
+
+/** Statuses that block the calendar — a hold must exist while a booking is
+ *  in one of these, and must not exist (or be released) otherwise. */
+const BLOCKING_STATUSES = new Set(["CONFIRMED", "CHECKED_IN"]);
+
+export type UpdateBookingStatusInput = {
+  bookingId: string;
+  status: (typeof schema.bookingStatus.enumValues)[number];
+  actorAdminId: string;
+};
+
+/**
+ * The admin Bookings UI's real status-change entry point. Any of the 6
+ * manual statuses can be set in any order — the only side effect is the
+ * inventory_hold: entering CONFIRMED/CHECKED_IN from a non-blocking status
+ * checks availability and creates (or reactivates) a blocking hold; leaving
+ * CONFIRMED/CHECKED_IN for a non-blocking status releases it. Moving between
+ * two blocking statuses, or two non-blocking ones, touches no hold.
+ */
+export async function updateBookingStatus(
+  deps: AdminBookingDeps,
+  input: UpdateBookingStatusInput,
+): Promise<{ bookingId: string; status: string }> {
+  const now = deps.now?.() ?? new Date();
+  const audit = deps.audit ?? consoleAuditSink;
+  const { db } = deps;
+
+  try {
+    return await db.transaction(async (tx) => {
+      const booking = await tx.query.bookings.findFirst({ where: eq(schema.bookings.id, input.bookingId) });
+      if (!booking) throw new BookingError("BOOKING_NOT_FOUND", input.bookingId);
+
+      const wasBlocking = BLOCKING_STATUSES.has(booking.bookingStatus);
+      const willBlock = BLOCKING_STATUSES.has(input.status);
+
+      if (willBlock && !wasBlocking) {
+        if (!booking.propertyId || !booking.checkIn || !booking.checkOut) {
+          throw new BookingError("INVALID_TARGET", "booking has no property/dates to block");
+        }
+        const availability = await isDateRangeAvailable(
+          db, booking.propertyId, booking.checkIn, booking.checkOut, now,
+        );
+        if (!availability.available) {
+          throw new BookingError(
+            "INVENTORY_UNAVAILABLE",
+            `Those dates are no longer free (conflicts: ${availability.conflictingDates.join(", ")})`,
+          );
+        }
+        const holdExpiresAt = new Date(`${booking.checkOut}T23:59:59.999Z`);
+        const existingHold = await tx.query.inventoryHolds.findFirst({ where: eq(schema.inventoryHolds.bookingId, booking.id) });
+        if (existingHold) {
+          await tx.update(schema.inventoryHolds)
+            .set({ status: "active", expiresAt: holdExpiresAt, releasedAt: null })
+            .where(eq(schema.inventoryHolds.id, existingHold.id));
+        } else {
+          await tx.insert(schema.inventoryHolds).values({
+            bookingId: booking.id,
+            inventoryType: "property",
+            inventoryId: booking.propertyId,
+            startDate: new Date(`${booking.checkIn}T00:00:00.000Z`),
+            endDate: new Date(`${booking.checkOut}T00:00:00.000Z`),
+            unitsCount: 1,
+            expiresAt: holdExpiresAt,
+            status: "active",
+          });
+        }
+      } else if (!willBlock && wasBlocking) {
+        await tx.update(schema.inventoryHolds)
+          .set({ status: "released", releasedAt: now })
+          .where(and(eq(schema.inventoryHolds.bookingId, booking.id), eq(schema.inventoryHolds.status, "active")));
+      }
+
+      const timestampPatch: Partial<typeof schema.bookings.$inferInsert> = {};
+      if (input.status === "CONFIRMED") timestampPatch.confirmedAt = now;
+      if (input.status === "CHECKED_IN") timestampPatch.checkedInAt = now;
+      if (input.status === "CHECKED_OUT") timestampPatch.checkedOutAt = now;
+      if (input.status === "CANCELLED") {
+        timestampPatch.cancelledAt = now;
+        timestampPatch.cancelledBy = "admin";
+      }
+
+      await tx.update(schema.bookings)
+        .set({ bookingStatus: input.status, updatedAt: now, ...timestampPatch })
+        .where(eq(schema.bookings.id, booking.id));
+
+      await audit.emit({
+        action: "booking.status_changed",
+        entity: "booking",
+        entityId: booking.id,
+        actorKind: "admin",
+        actorId: input.actorAdminId,
+        at: now.toISOString(),
+        metadata: { from: booking.bookingStatus, to: input.status },
+      });
+
+      return { bookingId: booking.id, status: input.status };
+    });
+  } catch (err) {
+    if (isExclusionViolation(err)) {
+      throw new BookingError("INVENTORY_UNAVAILABLE", "those dates were just taken by another booking");
+    }
+    throw err;
+  }
+}
+
+export type RecordBookingPaymentInput = {
+  bookingId: string;
+  amountPaise: number;
+  paidAt: Date;
+  method: (typeof schema.bookingPaymentMethod.enumValues)[number];
+  referenceId?: string | null;
+  notes?: string | null;
+  recordedByAdminId: string;
+};
+
+/** Inserts a booking_payments row and recomputes the booking's paymentStatus
+ *  (UNPAID/PARTIALLY_PAID/PAID) from the sum of all payments on record. */
+export async function recordBookingPayment(
+  deps: AdminBookingDeps,
+  input: RecordBookingPaymentInput,
+): Promise<{ paymentId: string; paidSoFarPaise: number; balanceDuePaise: number }> {
+  const now = deps.now?.() ?? new Date();
+  const audit = deps.audit ?? consoleAuditSink;
+
+  if (!Number.isInteger(input.amountPaise) || input.amountPaise <= 0) {
+    throw new BookingError("INVALID_PRICING", "payment amount must be a positive integer (paise)");
+  }
+
+  return deps.db.transaction(async (tx) => {
+    const booking = await tx.query.bookings.findFirst({ where: eq(schema.bookings.id, input.bookingId) });
+    if (!booking) throw new BookingError("BOOKING_NOT_FOUND", input.bookingId);
+
+    const [payment] = await tx.insert(schema.bookingPayments).values({
+      bookingId: booking.id,
+      amountPaise: input.amountPaise,
+      paidAt: input.paidAt,
+      method: input.method,
+      referenceId: input.referenceId ?? null,
+      notes: input.notes ?? null,
+      recordedByAdminId: input.recordedByAdminId,
+    }).returning({ id: schema.bookingPayments.id });
+
+    const existing = await tx.query.bookingPayments.findMany({ where: eq(schema.bookingPayments.bookingId, booking.id) });
+    const paidSoFarPaise = existing.reduce((sum, p) => sum + p.amountPaise, 0);
+    const finalAmountPaise = booking.finalBookingAmountPaise ?? booking.guestTotalPaise;
+
+    const paymentStatus =
+      paidSoFarPaise >= finalAmountPaise && finalAmountPaise > 0
+        ? "PAID"
+        : paidSoFarPaise > 0
+          ? "PARTIALLY_PAID"
+          : "UNPAID";
+    await tx.update(schema.bookings).set({ paymentStatus, updatedAt: now }).where(eq(schema.bookings.id, booking.id));
+
+    await audit.emit({
+      action: "booking.payment_recorded",
+      entity: "payment",
+      entityId: payment.id,
+      actorKind: "admin",
+      actorId: input.recordedByAdminId,
+      at: now.toISOString(),
+      metadata: { bookingId: booking.id, amountPaise: input.amountPaise },
+    });
+
+    return { paymentId: payment.id, paidSoFarPaise, balanceDuePaise: finalAmountPaise - paidSoFarPaise };
+  });
+}
+
+/** Trivial field update, no side effects — never guest-visible. */
+export async function updateInternalNotes(
+  deps: AdminBookingDeps,
+  input: { bookingId: string; notes: string; actorAdminId: string },
+): Promise<void> {
+  const now = deps.now?.() ?? new Date();
+  const audit = deps.audit ?? consoleAuditSink;
+
+  const [updated] = await deps.db.update(schema.bookings)
+    .set({ internalNotes: input.notes || null, updatedAt: now })
+    .where(eq(schema.bookings.id, input.bookingId))
+    .returning({ id: schema.bookings.id });
+  if (!updated) throw new BookingError("BOOKING_NOT_FOUND", input.bookingId);
+
+  await audit.emit({
+    action: "booking.notes_updated",
+    entity: "booking",
+    entityId: input.bookingId,
+    actorKind: "admin",
+    actorId: input.actorAdminId,
+    at: now.toISOString(),
   });
 }
 

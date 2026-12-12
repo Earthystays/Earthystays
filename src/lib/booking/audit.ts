@@ -24,7 +24,11 @@ export type BookingAuditAction =
   | "payment.attempt.succeeded"
   | "payment.verified"
   | "payment.discrepancy"
-  | "payment.recorded.manual"; // Phase 1 — admin manually marked a payment PAID (no gateway)
+  | "payment.recorded.manual" // Phase 1 — admin manually marked a payment PAID (no gateway)
+  // Admin Bookings UI — status/payment/notes management
+  | "booking.status_changed"
+  | "booking.payment_recorded"
+  | "booking.notes_updated";
 
 export type AuditEvent = {
   action: BookingAuditAction;

@@ -24,6 +24,7 @@ export interface AvailabilitySearchResult {
   nights: number;
   nightlyPrice: number | null;
   totalPrice: number | null;
+  originalTotalPrice?: number | null;
   currency: string;
   source: "live" | "live-price" | "manual" | "error";
   note: string | null;

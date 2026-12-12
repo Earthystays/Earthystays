@@ -31,6 +31,24 @@ function formatDisplay(s: string): string {
   return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 }
 
+type SearchedStay = { checkIn: string; checkOut: string; adults: number; children: number };
+
+// Open the Airbnb listing with the searched dates and guests, so it prices the same stay.
+function listingHref(url: string, stay: SearchedStay | null): string {
+  if (!stay) return url;
+  try {
+    const u = new URL(url);
+    if (!/(^|\.)airbnb\./.test(u.hostname)) return url;
+    u.searchParams.set("check_in", stay.checkIn);
+    u.searchParams.set("check_out", stay.checkOut);
+    u.searchParams.set("adults", String(Math.max(1, stay.adults)));
+    u.searchParams.set("children", String(stay.children));
+    return u.toString();
+  } catch {
+    return url;
+  }
+}
+
 const STATUS_STYLES: Record<AvailabilitySearchResult["status"], string> = {
   available: "bg-[#E4EAD9] text-[#5D7050]",
   unavailable: "bg-destructive/10 text-destructive",
@@ -57,6 +75,7 @@ export function AvailabilitySearch({ propertyTypes }: { propertyTypes: string[] 
   const [selectedTypes, setSelectedTypes] = useState<string[]>([]);
   const [typeMenuOpen, setTypeMenuOpen] = useState(false);
   const [results, setResults] = useState<AvailabilitySearchResult[] | null>(null);
+  const [searched, setSearched] = useState<SearchedStay | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -84,6 +103,7 @@ export function AvailabilitySearch({ propertyTypes }: { propertyTypes: string[] 
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Search failed");
+      setSearched({ checkIn, checkOut, adults, children });
       setResults(data.results);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
@@ -263,10 +283,23 @@ export function AvailabilitySearch({ propertyTypes }: { propertyTypes: string[] 
                     </span>
                   </td>
                   <td className="px-4 py-3">
+                    {r.originalTotalPrice != null && (
+                      <span className="block text-xs text-muted-foreground line-through">
+                        ₹{Math.round(r.originalTotalPrice / r.nights).toLocaleString()}
+                      </span>
+                    )}
                     {r.nightlyPrice != null ? `₹${Math.round(r.nightlyPrice).toLocaleString()}` : "—"}
                   </td>
                   <td className="px-4 py-3 font-medium text-foreground">
+                    {r.originalTotalPrice != null && (
+                      <span className="block text-xs font-normal text-muted-foreground line-through">
+                        ₹{Math.round(r.originalTotalPrice).toLocaleString()}
+                      </span>
+                    )}
                     {r.totalPrice != null ? `₹${r.totalPrice.toLocaleString()}` : "—"}
+                    {r.originalTotalPrice != null && (
+                      <span className="block text-xs font-normal text-[#5D7050]">after Airbnb offer</span>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-muted-foreground text-xs" title={r.note || undefined}>
                     {SOURCE_LABEL[r.source]}
@@ -274,7 +307,7 @@ export function AvailabilitySearch({ propertyTypes }: { propertyTypes: string[] 
                   <td className="px-4 py-3">
                     {r.property.airbnb_url ? (
                       <a
-                        href={r.property.airbnb_url}
+                        href={listingHref(r.property.airbnb_url, searched)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="text-[#5D7050] hover:underline"

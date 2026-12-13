@@ -16,7 +16,6 @@ import { SingleDatePicker } from "@/components/single-date-picker";
 import { GuestsPicker, DEFAULT_GUESTS, type Guests } from "@/components/guests-picker";
 import { track } from "@/lib/analytics";
 import { CHRISTMAS_THEME_ENABLED } from "@/lib/christmas-theme";
-import { SnowIcicleBorder } from "@/components/christmas/snow-icicle-border";
 import { SnowmanDecoration } from "@/components/christmas/snowman-decoration";
 
 type DateRange = { from?: Date; to?: Date };
@@ -156,9 +155,6 @@ export function SearchBar({
     <div className="container-page">
       {/* MOBILE — slim pill trigger opens the search sheet */}
       <div className="relative md:hidden">
-        {CHRISTMAS_THEME_ENABLED && (
-          <SnowIcicleBorder className="pointer-events-none absolute left-0 h-[48px] w-full top-[-18px]" />
-        )}
         <button
           type="button"
           onClick={() => setSheetOpen(true)}
@@ -175,10 +171,7 @@ export function SearchBar({
       {/* DESKTOP — inline horizontal card */}
       <div className="relative hidden overflow-visible rounded-2xl border border-border/60 bg-card shadow-2xl md:block">
         {CHRISTMAS_THEME_ENABLED && (
-          <>
-            <SnowIcicleBorder className="pointer-events-none absolute left-0 h-[80px] w-full top-[-30px]" />
-            <SnowmanDecoration className="pointer-events-none absolute -bottom-8 right-[-56px] hidden h-20 w-16 lg:block xl:right-[-64px] xl:h-24 xl:w-20" />
-          </>
+          <SnowmanDecoration className="pointer-events-none absolute -bottom-8 right-[-56px] hidden h-20 w-16 lg:block xl:right-[-64px] xl:h-24 xl:w-20" />
         )}
         <form
           onSubmit={submit}

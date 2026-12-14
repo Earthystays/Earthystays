@@ -36,12 +36,17 @@
  *
  * NO gateway, NO webhook, NO ledger, NO payout, NO refund logic here.
  */
+import { promises as fs } from "node:fs";
+import path from "node:path";
 import { and, eq, sql } from "drizzle-orm";
 import type { Database } from "../../db/client";
 import * as schema from "../../db/schema";
 import { INTERNAL_EARTHY_USER_ID } from "../../db/internal-entity";
+import { getVillaBySlug } from "../data/villas";
 import { buildCancellationSnapshot } from "../finance/cancellation-policies";
 import { FINANCE_DEFAULTS } from "../finance/config";
+import type { TaxSnapshot } from "../finance/tax";
+import { notifyGuestOfBookingConfirmation } from "../notify";
 import { computeAdminBookingPricing } from "./admin-pricing";
 import { generateInvoiceForBooking } from "../invoice/generate-invoice";
 import { type AuditSink, consoleAuditSink } from "./audit";
@@ -434,6 +439,137 @@ export async function generateInvoiceIfConfirmed(
     await generateInvoiceForBooking(deps.db, input.bookingId, deps.now?.() ?? new Date());
   } catch (err) {
     console.error(`[admin-service] invoice generation failed for booking ${input.bookingId}`, err);
+  }
+}
+
+export type SendBookingConfirmationEmailResult = {
+  ok: boolean;
+  error?: string;
+  guestEmail?: string;
+  bookingNumber?: string;
+};
+
+/**
+ * Core guest confirmation email send — fetches booking/guest/property/
+ * payments, ensures an invoice exists (idempotent, via
+ * generateInvoiceForBooking — never regenerates or re-numbers one that
+ * already exists), builds the email payload, and sends it. Written once
+ * here so it can be shared by BOTH callers below: the automatic
+ * on-CONFIRMED send and the admin's manual "Email confirmation" button
+ * (src/app/admin/(dashboard)/bookings/actions.ts). Having two separate
+ * copies of this payload-building logic is exactly how they'd eventually
+ * drift out of sync with each other and with the booking detail page's own
+ * figures.
+ */
+export async function sendBookingConfirmationEmail(
+  deps: AdminBookingDeps,
+  input: { bookingId: string },
+): Promise<SendBookingConfirmationEmailResult> {
+  const { db } = deps;
+  const now = deps.now?.() ?? new Date();
+
+  const booking = await db.query.bookings.findFirst({ where: eq(schema.bookings.id, input.bookingId) });
+  if (!booking || booking.kind !== "property") {
+    return { ok: false, error: "Booking not found" };
+  }
+
+  const [guest, property, paymentRows] = await Promise.all([
+    db.query.users.findFirst({ where: eq(schema.users.id, booking.guestId) }),
+    booking.propertyId
+      ? db.query.properties.findFirst({ where: eq(schema.properties.slug, booking.propertyId) })
+      : Promise.resolve(undefined),
+    db.query.bookingPayments.findMany({ where: eq(schema.bookingPayments.bookingId, booking.id) }),
+  ]);
+
+  if (!guest?.email) {
+    return { ok: false, error: "Guest has no email address on file" };
+  }
+
+  const finalAmountPaise = booking.finalBookingAmountPaise ?? booking.guestTotalPaise;
+  const paidSoFarPaise = paymentRows.reduce((sum, p) => sum + p.amountPaise, 0);
+  const gstRateBps = booking.gstRateBps ?? 0;
+  const taxSnapshot = gstRateBps > 0 ? (booking.taxSnapshot as TaxSnapshot) : null;
+  // House rules / confirmation note are legacy-JSON villa content (same
+  // model the public property page reads), not Postgres `properties` —
+  // reused here, never duplicated into a separate booking-system copy.
+  const villa = booking.propertyId ? getVillaBySlug(booking.propertyId) : undefined;
+  const nights = booking.checkIn && booking.checkOut ? nightsBetween(booking.checkIn, booking.checkOut) : 0;
+
+  let invoiceNumber: string | null = null;
+  let invoicePdfBase64: string | null = null;
+  try {
+    const invoice = await generateInvoiceForBooking(db, booking.id, now);
+    invoiceNumber = invoice.invoiceNumber;
+    const pdfPath = path.join(process.cwd(), "public", invoice.pdfUrl.replace(/^\//, ""));
+    invoicePdfBase64 = (await fs.readFile(pdfPath)).toString("base64");
+  } catch (err) {
+    // Don't block the email over a PDF failure — send without the
+    // attachment rather than not at all, and log for follow-up.
+    console.error(`[admin-service] invoice generation/read failed for booking ${booking.id}`, err);
+  }
+
+  const result = await notifyGuestOfBookingConfirmation({
+    to: guest.email,
+    guestName: guest.fullName,
+    bookingNumber: booking.bookingNumber,
+    propertyName: property?.name ?? booking.propertyId ?? "your stay",
+    propertyPlace: property ? [property.city, property.state].filter(Boolean).join(", ") || null : null,
+    heroImageUrl: villa?.images?.[0]?.src ?? null,
+    checkIn: booking.checkIn ?? "",
+    checkOut: booking.checkOut ?? "",
+    nights,
+    accommodationAmountRupees: booking.guestPricePaise / 100,
+    discountRupees: booking.discountPaise / 100,
+    additionalChargesRupees: booking.additionalChargesPaise / 100,
+    taxableAmountRupees: taxSnapshot ? taxSnapshot.taxableAmountPaise / 100 : null,
+    gstRateBps,
+    gstAmountRupees: taxSnapshot ? taxSnapshot.gstPaise / 100 : null,
+    finalAmountRupees: finalAmountPaise / 100,
+    paidRupees: paidSoFarPaise / 100,
+    balanceDueRupees: (finalAmountPaise - paidSoFarPaise) / 100,
+    securityDepositRupees: booking.securityDepositPaise / 100,
+    houseRules: villa?.houseRules,
+    confirmationEmailNote: villa?.confirmationEmailNote,
+    invoicePdfBase64,
+    invoiceNumber,
+  });
+
+  if (!result.ok) {
+    return { ok: false, error: result.error, guestEmail: guest.email, bookingNumber: booking.bookingNumber };
+  }
+
+  await db.update(schema.bookings).set({ confirmationEmailSentAt: now }).where(eq(schema.bookings.id, booking.id));
+
+  return { ok: true, guestEmail: guest.email, bookingNumber: booking.bookingNumber };
+}
+
+/**
+ * Fires right after a booking is marked CONFIRMED, so the guest no longer
+ * depends on the admin remembering to click "Email confirmation"
+ * afterward. Only ever auto-sends once per booking — if
+ * confirmationEmailSentAt is already set (a prior auto-send, or an earlier
+ * manual send), this is a no-op. The manual "Email confirmation" button on
+ * the detail page is unaffected and always resends on request; an explicit
+ * resend is the only way a guest is sent a second copy.
+ */
+export async function sendConfirmationEmailIfConfirmed(
+  deps: AdminBookingDeps,
+  input: { bookingId: string; status: string },
+): Promise<void> {
+  if (input.status !== "CONFIRMED") return;
+  const { db } = deps;
+  const existing = await db.query.bookings.findFirst({
+    where: eq(schema.bookings.id, input.bookingId),
+    columns: { confirmationEmailSentAt: true },
+  });
+  if (existing?.confirmationEmailSentAt) return;
+  try {
+    const result = await sendBookingConfirmationEmail(deps, { bookingId: input.bookingId });
+    if (!result.ok) {
+      console.error(`[admin-service] auto confirmation email failed for booking ${input.bookingId}: ${result.error}`);
+    }
+  } catch (err) {
+    console.error(`[admin-service] auto confirmation email threw for booking ${input.bookingId}`, err);
   }
 }
 

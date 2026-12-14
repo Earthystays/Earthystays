@@ -6,6 +6,7 @@ import { ArrowLeft, Mail, MapPin, Phone, MessageCircle, Receipt, Download } from
 import { toast } from "sonner";
 import { updateInternalNotesAction } from "../actions";
 import { BookingStatusControl } from "./booking-status-control";
+import { CancelBookingButton } from "./cancel-booking-button";
 import { PaymentLedger, type BookingPaymentEntry } from "./payment-ledger";
 import { SendConfirmationButton } from "./send-confirmation-button";
 
@@ -376,6 +377,9 @@ export function BookingDetailView({ booking }: BookingDetailViewProps) {
               <Download className="h-3.5 w-3.5" />
               {booking.invoiceNumber ?? "Download PDF"}
             </Link>
+          )}
+          {booking.status !== "CANCELLED" && (
+            <CancelBookingButton bookingId={booking.id} bookingNumber={booking.bookingNumber} />
           )}
         </div>
       </div>

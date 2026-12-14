@@ -266,11 +266,16 @@ export async function notifyGuestOfBookingConfirmation(input: {
     ? ["", input.confirmationEmailNote.trim()]
     : [];
 
+  // villa.images[0].src is a site-relative path ("/uploads/...") — meaningless
+  // inside an email, which has no origin to resolve it against. Resolve to an
+  // absolute URL the same way logoUrl below does.
+  const heroImageUrl = input.heroImageUrl ? new URL(input.heroImageUrl, appOrigin()).toString() : null;
+
   const html = renderBookingConfirmationEmailHtml({
     guestFirstName: firstName,
     propertyName: input.propertyName,
     propertyPlace: input.propertyPlace ?? null,
-    heroImageUrl: input.heroImageUrl ?? null,
+    heroImageUrl,
     checkIn: input.checkIn,
     checkOut: input.checkOut,
     nights: input.nights,

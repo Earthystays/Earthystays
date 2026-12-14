@@ -188,6 +188,15 @@ export const bookings = pgTable(
     invoicePdfUrl: text("invoice_pdf_url"),
     invoiceGeneratedAt: timestamp("invoice_generated_at", { withTimezone: true }),
 
+    /** Set the first time a confirmation email goes out for this booking —
+     *  either automatically (on → CONFIRMED) or via the admin's manual
+     *  "Email confirmation" button, whichever happens first. The automatic
+     *  send checks this and skips if already set, so a booking never gets
+     *  auto-emailed twice (e.g. CONFIRMED → CHECKED_IN → CONFIRMED again);
+     *  the manual button ignores it and always resends on request, updating
+     *  it to the latest send time. */
+    confirmationEmailSentAt: timestamp("confirmation_email_sent_at", { withTimezone: true }),
+
     bookingSource: bookingSource("booking_source"),
     /** Staff-only: never exposed on any guest-facing route. */
     internalNotes: text("internal_notes"),

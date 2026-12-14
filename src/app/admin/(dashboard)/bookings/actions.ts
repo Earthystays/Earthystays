@@ -34,6 +34,7 @@
  */
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { eq } from "drizzle-orm";
 import { requireAdmin } from "@/lib/admin-auth";
 import { logAdminAction } from "@/lib/admin-audit";
 import { getDb } from "@/db/client";
@@ -52,10 +53,62 @@ import {
   recordBookingPayment,
   updateInternalNotes,
 } from "@/lib/booking/admin-service";
+import { normalizePhone } from "@/lib/booking/guest-matching";
 import { BookingError } from "@/lib/booking/errors";
 import type { BookingStatus } from "./bookings-table";
 
 type ActionResult = { ok: true } | { ok: false; error?: string };
+
+export type GuestLookupResult =
+  | { found: false }
+  | {
+      found: true;
+      fullName: string;
+      phone: string | null;
+      email: string | null;
+      whatsapp: string | null;
+      address: string | null;
+      city: string | null;
+      state: string | null;
+      country: string | null;
+      bookingsCount: number;
+    };
+
+/**
+ * Live phone-number lookup for the Create Booking form — as the admin types
+ * a phone number, this tells them whether it's an existing guest (with
+ * their saved details and a count of previous bookings) or a new one, using
+ * the exact same normalizePhone dedup key findOrCreateGuest checks at
+ * submit time, so this preview can never disagree with what actually
+ * happens on submit.
+ */
+export async function lookupGuestByPhoneAction(phone: string): Promise<GuestLookupResult> {
+  await requireAdmin();
+  const normalized = normalizePhone(phone);
+  if (!normalized) return { found: false };
+
+  const db = getDb();
+  const guest = await db.query.users.findFirst({ where: eq(schema.users.phoneNormalized, normalized) });
+  if (!guest) return { found: false };
+
+  const bookings = await db.query.bookings.findMany({
+    where: eq(schema.bookings.guestId, guest.id),
+    columns: { id: true },
+  });
+
+  return {
+    found: true,
+    fullName: guest.fullName,
+    phone: guest.phone,
+    email: guest.email.endsWith("@guest.earthystays.internal") ? null : guest.email,
+    whatsapp: guest.whatsapp,
+    address: guest.address,
+    city: guest.city,
+    state: guest.state,
+    country: guest.country,
+    bookingsCount: bookings.length,
+  };
+}
 
 function revalidateBookingPaths(bookingId?: string) {
   revalidatePath("/admin/bookings");

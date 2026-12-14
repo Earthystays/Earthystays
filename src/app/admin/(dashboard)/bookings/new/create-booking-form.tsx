@@ -6,8 +6,9 @@ import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { differenceInCalendarDays, format, parseISO } from "date-fns"
-import { Check, ChevronsUpDown, Search } from "lucide-react"
+import { Check, ChevronsUpDown, Search, UserCheck, UserPlus } from "lucide-react"
 import { accommodationRateBps } from "@/lib/finance/tax"
+import { lookupGuestByPhoneAction, type GuestLookupResult } from "../actions"
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -385,6 +386,38 @@ export function CreateBookingForm({
   const gstEnabled = values.gstEnabled
   const gstRateBps = Number(values.gstRateBps || 0)
 
+  // As the admin types a phone number, tell them whether it already belongs
+  // to a saved guest (and how many times they've booked before) or is new —
+  // same normalized-phone key the server dedupes on at submit time.
+  const [guestLookup, setGuestLookup] = React.useState<GuestLookupResult | null>(null)
+  const [guestLookupPending, startGuestLookup] = React.useTransition()
+  const guestPhone = values.guestPhone
+
+  React.useEffect(() => {
+    const digits = (guestPhone ?? "").replace(/\D/g, "")
+    if (digits.length < 10) {
+      setGuestLookup(null)
+      return
+    }
+    const timer = setTimeout(() => {
+      startGuestLookup(async () => {
+        setGuestLookup(await lookupGuestByPhoneAction(guestPhone))
+      })
+    }, 500)
+    return () => clearTimeout(timer)
+  }, [guestPhone])
+
+  function useGuestLookupDetails() {
+    if (!guestLookup?.found) return
+    form.setValue("guestFullName", guestLookup.fullName, { shouldDirty: true, shouldValidate: true })
+    if (guestLookup.email) form.setValue("guestEmail", guestLookup.email, { shouldDirty: true, shouldValidate: true })
+    if (guestLookup.whatsapp) form.setValue("guestWhatsapp", guestLookup.whatsapp, { shouldDirty: true })
+    if (guestLookup.address) form.setValue("guestAddress", guestLookup.address, { shouldDirty: true })
+    if (guestLookup.city) form.setValue("guestCity", guestLookup.city, { shouldDirty: true })
+    if (guestLookup.state) form.setValue("guestState", guestLookup.state, { shouldDirty: true })
+    if (guestLookup.country) form.setValue("guestCountry", guestLookup.country, { shouldDirty: true })
+  }
+
   // Preview only — the server (createAdminBooking, via admin-pricing.ts)
   // recomputes all of this independently and is the authoritative result.
   const accommodation = pricePerNight * nights
@@ -523,6 +556,25 @@ export function CreateBookingForm({
               />
             </div>
           </div>
+          {guestLookupPending ? (
+            <p className="text-xs text-muted-foreground">Checking this number…</p>
+          ) : guestLookup?.found ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#D8E9DD] px-3 py-2 text-xs text-[#3E6B4C]">
+              <span className="inline-flex items-center gap-1.5 font-medium">
+                <UserCheck className="h-3.5 w-3.5" />
+                Repeat guest — {guestLookup.fullName} ({guestLookup.bookingsCount} previous booking
+                {guestLookup.bookingsCount === 1 ? "" : "s"})
+              </span>
+              <Button type="button" variant="outline" size="xs" onClick={useGuestLookupDetails}>
+                Use saved details
+              </Button>
+            </div>
+          ) : guestLookup && !guestLookup.found ? (
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <UserPlus className="h-3.5 w-3.5" />
+              New guest — no previous bookings for this number.
+            </p>
+          ) : null}
           <div className="grid gap-4 md:grid-cols-2">
             <Field label="Full name *" htmlFor="guestFullName" error={errors.guestFullName?.message}>
               <Input id="guestFullName" placeholder="Guest full name" {...form.register("guestFullName")} />

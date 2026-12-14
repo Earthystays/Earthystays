@@ -6,23 +6,24 @@
  * confirmation, commission-based pricing) — untouched and left dormant for a
  * future online-payment phase. This module is the parallel path for
  * ADMIN-created bookings: flat accommodation/discount/charges pricing (no
- * GST shown), multiple manually-logged payment receipts, and a Tentative
- * status that never blocks the calendar.
+ * GST shown), multiple manually-logged payment receipts, and bookings
+ * created straight into CONFIRMED (blocking the calendar immediately) since
+ * an admin-entered booking already has everything filled in — there's no
+ * separate "decide later" step in practice. TENTATIVE/CANCELLED/etc. remain
+ * reachable afterward via updateBookingStatus's status dropdown.
  *
- *   createAdminBooking()      → property eligibility only (no date-overlap
- *                                check — Tentative bookings never block, so
- *                                overlapping Tentative bookings are allowed
- *                                by design) + guest find-or-create, then one
- *                                txn: booking (TENTATIVE) + an optional first
- *                                booking_payments row. Creates NO
- *                                inventory_hold and never touches the
+ *   createAdminBooking()      → property eligibility + availability check
+ *                                (a CONFIRMED booking blocks the calendar, so
+ *                                creating one for dates another
+ *                                CONFIRMED/CHECKED_IN booking already holds
+ *                                fails) + guest find-or-create, then one
+ *                                txn: booking (CONFIRMED) + its blocking
+ *                                inventory_hold + an optional first
+ *                                booking_payments row. Never touches the
  *                                gateway-oriented `payments` table.
  *   confirmPaymentManually()  → LEGACY — part of the dormant gateway flow's
  *                                PENDING_PAYMENT→CONFIRMED transition. Not
- *                                called by the admin Bookings UI; a
- *                                Tentative→Confirmed transition (which is
- *                                where a blocking inventory_hold gets
- *                                created) is separate, forthcoming work.
+ *                                called by the admin Bookings UI.
  *   cancelBooking()           → (one txn) booking→CANCELLED, hold→released
  *                                if one exists. Dates become available
  *                                immediately.
@@ -109,15 +110,18 @@ export type CreateAdminBookingResult = {
 };
 
 /**
- * Creates a booking in TENTATIVE status. Deliberately does NOT create an
- * inventory_hold or touch the `payments` obligation table — per the agreed
- * design, a Tentative booking is just a recorded lead against a property and
- * dates; it never blocks the calendar, and two Tentative bookings may freely
- * overlap. The admin resolves any conflict manually when deciding which (if
- * any) to move to CONFIRMED — that transition is where a blocking
- * inventory_hold gets created (see the forthcoming status-management work).
- * Because nothing here blocks on dates, no availability check runs at
- * creation; only property eligibility (bookable + live) is enforced.
+ * Creates a booking in CONFIRMED status and immediately blocks the calendar
+ * (creates an active inventory_hold) for its dates. A booking entered here
+ * already has the guest/pricing/payment filled in by the admin — there is
+ * no separate "decide whether to confirm it later" step in practice, so
+ * creation itself is the confirmation. This also means a normal availability
+ * check runs at creation (same as updateBookingStatus's CONFIRMED
+ * transition): creating a second booking for dates an existing
+ * CONFIRMED/CHECKED_IN booking already occupies fails with
+ * INVENTORY_UNAVAILABLE, exactly as if the admin had tried to Confirm a
+ * conflicting Tentative booking by hand. (TENTATIVE/CANCELLED/etc. remain
+ * reachable afterward via updateBookingStatus's status dropdown — they're
+ * just no longer the creation default.)
  */
 export async function createAdminBooking(
   deps: AdminBookingDeps,
@@ -149,9 +153,7 @@ export async function createAdminBooking(
     throw new BookingError("INVALID_PRICING", `gstRateBps must be a non-negative integer, got ${input.gstRateBps}`);
   }
 
-  // ── Eligibility: LIVE ON WEBSITE + BOOKABLE. No date-availability check —
-  // Tentative bookings never block, so overlapping Tentative bookings are
-  // allowed by design. ──
+  // ── Eligibility: LIVE ON WEBSITE + BOOKABLE. ──
   const property = await db.query.properties.findFirst({ where: eq(schema.properties.slug, input.propertySlug) });
   if (!property) throw new BookingError("PROPERTY_NOT_FOUND", input.propertySlug);
   if (!property.isBookable || !isLiveOnWebsite(property.slug)) {
@@ -165,6 +167,18 @@ export async function createAdminBooking(
     throw new BookingError("INVALID_DATES", err instanceof Error ? err.message : String(err));
   }
   if (nights < 1) throw new BookingError("INVALID_DATES", "at least one night required");
+
+  // Creating straight into CONFIRMED means this booking blocks the calendar
+  // immediately — so, same as updateBookingStatus's CONFIRMED transition,
+  // reject it up front if another CONFIRMED/CHECKED_IN booking already
+  // holds these dates.
+  const availability = await isDateRangeAvailable(db, property.slug, input.checkIn, input.checkOut, now);
+  if (!availability.available) {
+    throw new BookingError(
+      "INVENTORY_UNAVAILABLE",
+      `Those dates are no longer free (conflicts: ${availability.conflictingDates.join(", ")})`,
+    );
+  }
 
   // The ONE place accommodation/taxable/GST/final amounts are computed —
   // never trust a client-submitted total, always derive it server-side from
@@ -191,7 +205,10 @@ export async function createAdminBooking(
   const hostId = property.hostId ?? (await internalEarthyUserId(db));
   const policyType = property.cancellationPolicy ?? FINANCE_DEFAULTS.propertyCancellationPolicy;
 
-  return db.transaction(async (tx) => {
+  const holdExpiresAt = new Date(`${input.checkOut}T23:59:59.999Z`);
+
+  try {
+    return await db.transaction(async (tx) => {
     const { id: guestId } = await findOrCreateGuest(tx, input.guest);
 
     const [{ seq }] = (await tx.execute(
@@ -231,7 +248,8 @@ export async function createAdminBooking(
         finalBookingAmountPaise,
         bookingSource: input.bookingSource,
         internalNotes: input.internalNotes ?? null,
-        bookingStatus: "TENTATIVE",
+        bookingStatus: "CONFIRMED",
+        confirmedAt: now,
         paymentStatus: "UNPAID",
         payoutStatus: "NOT_ELIGIBLE",
         financialStatus: "OPEN",
@@ -243,6 +261,17 @@ export async function createAdminBooking(
         createdByAdminId: input.createdByAdminId,
       })
       .returning({ id: schema.bookings.id });
+
+    await tx.insert(schema.inventoryHolds).values({
+      bookingId: booking.id,
+      inventoryType: "property",
+      inventoryId: property.slug,
+      startDate: new Date(`${input.checkIn}T00:00:00.000Z`),
+      endDate: new Date(`${input.checkOut}T00:00:00.000Z`),
+      unitsCount: 1,
+      expiresAt: holdExpiresAt,
+      status: "active",
+    });
 
     let paidSoFarPaise = 0;
     if (input.initialPayment && input.initialPayment.amountPaise > 0) {
@@ -286,17 +315,23 @@ export async function createAdminBooking(
       actorKind: "admin",
       actorId: input.createdByAdminId,
       at: now.toISOString(),
-      metadata: { bookingNumber, source: "admin", bookingStatus: "TENTATIVE" },
+      metadata: { bookingNumber, source: "admin", bookingStatus: "CONFIRMED" },
     });
 
-    return {
-      bookingId: booking.id,
-      bookingNumber,
-      guestId,
-      finalBookingAmountPaise,
-      remainingBalancePaise: finalBookingAmountPaise - paidSoFarPaise,
-    };
-  });
+      return {
+        bookingId: booking.id,
+        bookingNumber,
+        guestId,
+        finalBookingAmountPaise,
+        remainingBalancePaise: finalBookingAmountPaise - paidSoFarPaise,
+      };
+    });
+  } catch (err) {
+    if (isExclusionViolation(err)) {
+      throw new BookingError("INVENTORY_UNAVAILABLE", "those dates were just taken by another booking");
+    }
+    throw err;
+  }
 }
 
 /** Postgres exclusion-violation SQLSTATE — same guard ./service.ts used for

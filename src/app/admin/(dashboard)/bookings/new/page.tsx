@@ -36,8 +36,8 @@ export default async function NewBookingPage({ searchParams }: { searchParams: S
         <p className="admin-eyebrow">Bookings</p>
         <h1 className="admin-page-title">New Booking</h1>
         <p className="admin-subtitle mt-1">
-          Record a booking finalised over WhatsApp, phone, Instagram, or another offline channel. New bookings
-          start as Tentative and don&apos;t block the calendar until confirmed.
+          Record a booking finalised over WhatsApp, phone, Instagram, or another offline channel. It&apos;s created
+          Confirmed right away — blocking these dates on the calendar and emailing the guest immediately.
         </p>
       </header>
 

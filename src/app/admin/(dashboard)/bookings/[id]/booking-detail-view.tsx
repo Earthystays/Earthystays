@@ -32,10 +32,18 @@ export type BookingDetail = {
   childrenCount: number;
   source: string;
 
+  /** Nullable — bookings created before per-night pricing existed never
+   *  stored a nightly rate, only the lump-sum total below. */
+  pricePerNightRupees: number | null;
   accommodationAmountRupees: number;
   discountRupees: number;
   additionalChargesRupees: number;
   securityDepositRupees: number;
+  /** 0 for every booking without GST (the common case) — GST line items are
+   *  only shown when this is > 0. */
+  gstRateBps: number;
+  taxableAmountRupees: number | null;
+  gstAmountRupees: number | null;
   finalAmountRupees: number;
   balanceDueRupees: number;
 
@@ -240,23 +248,35 @@ function StayCard({ booking }: { booking: BookingDetail }) {
 }
 
 function PricingCard({ booking }: { booking: BookingDetail }) {
+  const hasGst = booking.gstRateBps > 0 && booking.taxableAmountRupees != null && booking.gstAmountRupees != null;
+  const gstPercent = (booking.gstRateBps / 100).toFixed(2).replace(/\.00$/, "");
+
   return (
     <section className="rounded-2xl border border-[hsl(38_18%_88%)] bg-white">
       <div className="border-b border-[hsl(38_18%_92%)] px-5 py-4">
         <h2 className="admin-card-title">Pricing summary</h2>
       </div>
       <dl className="space-y-3 px-5 py-4">
+        {booking.pricePerNightRupees != null && (
+          <DetailRow label="Price per night" value={INR.format(booking.pricePerNightRupees)} />
+        )}
         <DetailRow label="Accommodation amount" value={INR.format(booking.accommodationAmountRupees)} />
         <DetailRow label="Discount" value={booking.discountRupees > 0 ? `−${INR.format(booking.discountRupees)}` : INR.format(0)} />
         <DetailRow label="Additional charges" value={INR.format(booking.additionalChargesRupees)} />
+        {hasGst && (
+          <>
+            <DetailRow label="Taxable amount" value={INR.format(booking.taxableAmountRupees!)} />
+            <DetailRow label={`GST (${gstPercent}%)`} value={INR.format(booking.gstAmountRupees!)} />
+          </>
+        )}
         <DetailRow label="Refundable security deposit" value={INR.format(booking.securityDepositRupees)} />
       </dl>
       <div className="mx-5 mb-5 rounded-xl bg-[hsl(38_30%_97%)] p-4">
         <div className="flex items-center justify-between gap-3">
-          <span className="text-xs font-semibold text-[#4A4235]">Final accommodation amount</span>
+          <span className="text-xs font-semibold text-[#4A4235]">Final booking amount</span>
           <span className="admin-numeric text-base font-semibold text-[#2A2A2A]">{INR.format(booking.finalAmountRupees)}</span>
         </div>
-        <p className="mt-1 text-[10px] text-[#8A8072]">Security deposit is refundable and excluded from this amount.</p>
+        <p className="mt-1 text-[10px] text-[#8A8072]">Security deposit is refundable and excluded from this amount{hasGst ? " and from GST" : ""}.</p>
       </div>
     </section>
   );

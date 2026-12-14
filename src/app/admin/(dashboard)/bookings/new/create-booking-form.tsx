@@ -1,11 +1,13 @@
 "use client"
 
 import * as React from "react"
+import { useFormStatus } from "react-dom"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { differenceInCalendarDays, format, parseISO } from "date-fns"
 import { Check, ChevronsUpDown, Search } from "lucide-react"
+import { accommodationRateBps } from "@/lib/finance/tax"
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -68,11 +70,13 @@ const bookingSchema = z
     guestCity: z.string().optional(),
     guestState: z.string().optional(),
     guestCountry: z.string().optional(),
-    accommodationAmount: z.number().min(0, "Cannot be negative"),
+    pricePerNight: z.number().min(0, "Cannot be negative"),
     discountAmount: z.number().min(0, "Cannot be negative"),
     additionalCharges: z.number().min(0, "Cannot be negative"),
     securityDeposit: z.number().min(0, "Cannot be negative"),
     advanceReceived: z.number().min(0, "Cannot be negative"),
+    gstEnabled: z.boolean(),
+    gstRateBps: z.number().int().min(0, "Cannot be negative"),
     paymentDate: z.string().optional(),
     paymentMethod: z.string(),
     paymentReferenceId: z.string().optional(),
@@ -92,13 +96,26 @@ const bookingSchema = z
         })
       }
     }
-    const finalAmount =
-      values.accommodationAmount - values.discountAmount + values.additionalCharges
-    if (finalAmount < 0) {
+    if (values.checkIn && values.checkOut) {
+      const start = parseISO(values.checkIn)
+      const end = parseISO(values.checkOut)
+      if (!Number.isNaN(start.getTime()) && !Number.isNaN(end.getTime()) && end > start) {
+        const nights = Math.max(0, differenceInCalendarDays(end, start))
+        const accommodation = values.pricePerNight * nights
+        if (values.discountAmount > accommodation) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["discountAmount"],
+            message: "Discount cannot exceed the accommodation amount",
+          })
+        }
+      }
+    }
+    if (values.gstEnabled && values.gstRateBps <= 0) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        path: ["discountAmount"],
-        message: "Discount cannot exceed accommodation plus additional charges",
+        path: ["gstRateBps"],
+        message: "Choose a GST rate",
       })
     }
   })
@@ -119,11 +136,13 @@ const defaultFormValues: BookingValues = {
   guestCity: "",
   guestState: "",
   guestCountry: "India",
-  accommodationAmount: 0,
+  pricePerNight: 0,
   discountAmount: 0,
   additionalCharges: 0,
   securityDeposit: 0,
   advanceReceived: 0,
+  gstEnabled: false,
+  gstRateBps: 0,
   paymentDate: "",
   paymentMethod: "upi",
   paymentReferenceId: "",
@@ -140,8 +159,9 @@ function money(value: number) {
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",
+    minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  }).format(value)
+  }).format(Number.isFinite(value) ? value : 0)
 }
 
 function FieldError({ message }: { message?: string }) {
@@ -334,6 +354,9 @@ export function CreateBookingForm({
     const to = defaultValues?.checkOut ? parseISO(defaultValues.checkOut) : undefined
     return { from, to }
   })
+  // Once the admin manually picks a GST rate, stop overwriting it with the
+  // suggested default as price-per-night changes.
+  const [gstRateTouched, setGstRateTouched] = React.useState(false)
 
   const form = useForm<BookingValues>({
     resolver: zodResolver(bookingSchema),
@@ -355,14 +378,27 @@ export function CreateBookingForm({
       ? Math.max(0, differenceInCalendarDays(parseISO(values.checkOut), parseISO(values.checkIn)))
       : 0
 
-  const accommodation = Number(values.accommodationAmount || 0)
+  const pricePerNight = Number(values.pricePerNight || 0)
   const discount = Number(values.discountAmount || 0)
   const additionalCharges = Number(values.additionalCharges || 0)
   const advance = Number(values.advanceReceived || 0)
-  const finalAmount = accommodation - discount + additionalCharges
+  const gstEnabled = values.gstEnabled
+  const gstRateBps = Number(values.gstRateBps || 0)
+
+  // Preview only — the server (createAdminBooking, via admin-pricing.ts)
+  // recomputes all of this independently and is the authoritative result.
+  const accommodation = pricePerNight * nights
+  const discountExceedsAccommodation = discount > accommodation
+  const taxableAmount = Math.max(0, accommodation - discount) + additionalCharges
+  const gstAmount = gstEnabled && gstRateBps > 0 ? (rupeesToPaise(taxableAmount) * gstRateBps) / 10000 / 100 : 0
+  const finalAmount = taxableAmount + gstAmount
   const finalAmountPaise = rupeesToPaise(finalAmount)
   const remainingBalancePaise = finalAmountPaise - rupeesToPaise(advance)
   const remainingBalance = remainingBalancePaise / 100
+
+  // Suggested GST rate from the one locked business rule (≤₹7,500/night →
+  // 5%, else 18%) — a DEFAULT only; the admin can override via the dropdown.
+  const suggestedGstRateBps = pricePerNight > 0 ? accommodationRateBps(rupeesToPaise(pricePerNight)) : 500
 
   React.useEffect(() => {
     form.setValue("checkIn", dateRange?.from ? format(dateRange.from, "yyyy-MM-dd") : "", {
@@ -372,6 +408,15 @@ export function CreateBookingForm({
       shouldValidate: true,
     })
   }, [dateRange, form])
+
+  // Default the GST rate to the suggested bucket when GST is switched on,
+  // but only until the admin manually picks a rate — after that, their
+  // choice sticks even if price-per-night changes.
+  React.useEffect(() => {
+    if (gstEnabled && !gstRateTouched) {
+      form.setValue("gstRateBps", suggestedGstRateBps)
+    }
+  }, [gstEnabled, gstRateTouched, suggestedGstRateBps, form])
 
   const submitThroughServerAction = (event: React.FormEvent<HTMLFormElement>) => {
     if (nativeSubmitRef.current) {
@@ -512,9 +557,21 @@ export function CreateBookingForm({
         <CardContent className="space-y-4">
           <h2 className="admin-card-title">Pricing</h2>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <Field label="Accommodation amount (₹)" htmlFor="accommodationAmount" error={errors.accommodationAmount?.message}>
-              <Input id="accommodationAmount" type="number" min={0} step="0.01" {...form.register("accommodationAmount", { valueAsNumber: true })} />
+            <Field label="Price per night (₹)" htmlFor="pricePerNight" error={errors.pricePerNight?.message}>
+              <Input id="pricePerNight" type="number" min={0} step="0.01" {...form.register("pricePerNight", { valueAsNumber: true })} />
             </Field>
+            <div className="min-w-0 space-y-1.5">
+              <Label className="admin-label">Total nights</Label>
+              <div className="flex h-9 items-center rounded-md border border-input bg-muted/40 px-3 text-sm tabular-nums text-muted-foreground">
+                {nights > 0 ? `${nights} night${nights === 1 ? "" : "s"}` : "—"}
+              </div>
+            </div>
+            <div className="min-w-0 space-y-1.5">
+              <Label className="admin-label">Accommodation amount</Label>
+              <div className="flex h-9 items-center rounded-md border border-input bg-muted/40 px-3 text-sm font-medium tabular-nums">
+                {money(accommodation)}
+              </div>
+            </div>
             <Field label="Discount (₹)" htmlFor="discountAmount" error={errors.discountAmount?.message}>
               <Input id="discountAmount" type="number" min={0} step="0.01" {...form.register("discountAmount", { valueAsNumber: true })} />
             </Field>
@@ -524,14 +581,79 @@ export function CreateBookingForm({
             <Field label="Security deposit (₹)" htmlFor="securityDeposit" error={errors.securityDeposit?.message}>
               <Input id="securityDeposit" type="number" min={0} step="0.01" {...form.register("securityDeposit", { valueAsNumber: true })} />
             </Field>
-            <Field label="Advance received (₹)" htmlFor="advanceReceived" error={errors.advanceReceived?.message}>
-              <Input id="advanceReceived" type="number" min={0} step="0.01" {...form.register("advanceReceived", { valueAsNumber: true })} />
-            </Field>
           </div>
-          {finalAmount < 0 ? (
-            <p className="text-xs text-destructive">Discount cannot exceed accommodation plus additional charges.</p>
+          {discountExceedsAccommodation ? (
+            <p className="text-xs text-destructive">Discount cannot exceed the accommodation amount.</p>
           ) : null}
+
+          <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
+            <label className="inline-flex items-center gap-2 text-sm font-medium">
+              <input
+                type="checkbox"
+                className="h-4 w-4"
+                checked={gstEnabled}
+                onChange={(event) =>
+                  form.setValue("gstEnabled", event.target.checked, { shouldDirty: true, shouldValidate: true })
+                }
+              />
+              Apply GST to this booking
+            </label>
+            {gstEnabled ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <Select
+                  value={gstRateBps === 500 || gstRateBps === 1800 ? String(gstRateBps) : "custom"}
+                  onValueChange={(value) => {
+                    setGstRateTouched(true)
+                    if (value === "custom") return
+                    form.setValue("gstRateBps", Number(value), { shouldDirty: true, shouldValidate: true })
+                  }}
+                >
+                  <SelectTrigger className="w-36">
+                    <SelectValue placeholder="GST rate" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="500">5%</SelectItem>
+                    <SelectItem value="1800">18%</SelectItem>
+                    <SelectItem value="custom">Custom</SelectItem>
+                  </SelectContent>
+                </Select>
+                {gstRateBps !== 500 && gstRateBps !== 1800 ? (
+                  <div className="flex items-center gap-1.5">
+                    <Input
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      className="w-24"
+                      value={gstRateBps / 100}
+                      onChange={(event) => {
+                        setGstRateTouched(true)
+                        const pct = Number(event.target.value || 0)
+                        form.setValue("gstRateBps", Math.round(pct * 100), { shouldDirty: true, shouldValidate: true })
+                      }}
+                    />
+                    <span className="text-sm text-muted-foreground">%</span>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+          <FieldError message={errors.gstRateBps?.message} />
+          <input type="hidden" name="gstEnabled" value={gstEnabled ? "true" : "false"} />
+          <input type="hidden" name="gstRateBps" value={gstRateBps} />
+
           <div className="grid gap-3 rounded-xl bg-muted/50 p-4 sm:grid-cols-2">
+            <div>
+              <p className="admin-label">Taxable amount</p>
+              <p className="mt-1 text-sm font-medium tabular-nums">{money(taxableAmount)}</p>
+            </div>
+            <div>
+              {gstEnabled && gstRateBps > 0 ? (
+                <>
+                  <p className="admin-label">GST ({(gstRateBps / 100).toFixed(2).replace(/\.00$/, "")}%)</p>
+                  <p className="mt-1 text-sm font-medium tabular-nums">{money(gstAmount)}</p>
+                </>
+              ) : null}
+            </div>
             <div>
               <p className="admin-label">Final Booking Amount</p>
               <p className="mt-1 text-2xl font-semibold tabular-nums">{money(finalAmount)}</p>
@@ -543,8 +665,6 @@ export function CreateBookingForm({
               </p>
             </div>
           </div>
-          <input type="hidden" name="finalBookingAmountPaise" value={finalAmountPaise} />
-          <input type="hidden" name="remainingBalancePaise" value={remainingBalancePaise} />
         </CardContent>
       </Card>
 
@@ -553,6 +673,9 @@ export function CreateBookingForm({
         <CardContent className="space-y-4">
           <h2 className="admin-card-title">Payment</h2>
           <div className="grid gap-4 md:grid-cols-2">
+            <Field label="Advance received (₹)" htmlFor="advanceReceived" error={errors.advanceReceived?.message}>
+              <Input id="advanceReceived" type="number" min={0} step="0.01" {...form.register("advanceReceived", { valueAsNumber: true })} />
+            </Field>
             <Field label="Payment date" htmlFor="paymentDate" error={errors.paymentDate?.message}>
               <Input id="paymentDate" type="date" {...form.register("paymentDate")} />
             </Field>
@@ -631,8 +754,12 @@ export function CreateBookingForm({
       <div className="sticky bottom-3 z-10 flex flex-col gap-4 rounded-xl border border-border bg-background/95 p-4 shadow-lg backdrop-blur sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
           <div>
-            <p className="admin-label">Final amount</p>
+            <p className="admin-label">Final booking amount</p>
             <p className="text-lg font-semibold tabular-nums">{money(finalAmount)}</p>
+          </div>
+          <div>
+            <p className="admin-label">Advance received</p>
+            <p className="text-lg font-semibold tabular-nums">{money(advance)}</p>
           </div>
           <div>
             <p className="admin-label">Balance due</p>
@@ -641,10 +768,22 @@ export function CreateBookingForm({
             </p>
           </div>
         </div>
-        <Button type="submit" size="lg" disabled={form.formState.isSubmitting}>
-          Create Booking
-        </Button>
+        <SubmitButton />
       </div>
     </form>
+  )
+}
+
+function SubmitButton() {
+  // useFormStatus tracks the real server-action submission (not react-hook-
+  // form's own synchronous handleSubmit, which resolves as soon as it calls
+  // formRef.current?.requestSubmit() — well before the server round-trip
+  // finishes). Must be a descendant of the <form>, which is why this isn't
+  // inlined above.
+  const { pending } = useFormStatus()
+  return (
+    <Button type="submit" size="lg" disabled={pending} aria-busy={pending}>
+      {pending ? "Creating booking…" : "Create Booking"}
+    </Button>
   )
 }

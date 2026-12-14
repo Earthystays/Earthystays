@@ -42,7 +42,7 @@ import * as schema from "../../db/schema";
 import { INTERNAL_EARTHY_USER_ID } from "../../db/internal-entity";
 import { buildCancellationSnapshot } from "../finance/cancellation-policies";
 import { FINANCE_DEFAULTS } from "../finance/config";
-import { TAX_RULE_VERSION } from "../finance/tax";
+import { computeAdminBookingPricing } from "./admin-pricing";
 import { type AuditSink, consoleAuditSink } from "./audit";
 import { formatBookingNumber } from "./booking-number";
 import { BookingError } from "./errors";
@@ -59,9 +59,12 @@ export type AdminBookingDeps = {
 };
 
 /**
- * Admin Bookings UI — flat pricing input (NOT Host-Net-Rate/Markup, no GST
- * shown). Final Booking Amount = accommodation − discount + additional
- * charges. All figures in integer paise.
+ * Admin Bookings UI — per-night pricing input (NOT Host-Net-Rate/Markup).
+ * Accommodation Amount = pricePerNightPaise × nights (computed here, never
+ * trusted from the caller, so it can never drift from Price Per Night ×
+ * Nights). GST is optional and admin-selected per booking — see
+ * src/lib/booking/admin-pricing.ts for the full formula. All figures in
+ * integer paise.
  */
 export type CreateAdminBookingInput = {
   propertySlug: string;
@@ -70,10 +73,13 @@ export type CreateAdminBookingInput = {
   adultsCount: number;
   childrenCount: number;
   guest: FindOrCreateGuestInput;
-  accommodationAmountPaise: number;
+  pricePerNightPaise: number;
   discountPaise: number;
   additionalChargesPaise: number;
   securityDepositPaise: number;
+  gstEnabled: boolean;
+  /** Admin-selected rate (5%/18%/custom dropdown); ignored when gstEnabled is false. */
+  gstRateBps: number;
   bookingSource: (typeof schema.bookingSource.enumValues)[number];
   internalNotes?: string | null;
   /** Logged as the first booking_payments row when > 0. */
@@ -124,7 +130,7 @@ export async function createAdminBooking(
     throw new BookingError("INVALID_GUEST_COUNT", "childrenCount must be >= 0");
   }
   for (const [label, value] of [
-    ["accommodationAmountPaise", input.accommodationAmountPaise],
+    ["pricePerNightPaise", input.pricePerNightPaise],
     ["discountPaise", input.discountPaise],
     ["additionalChargesPaise", input.additionalChargesPaise],
     ["securityDepositPaise", input.securityDepositPaise],
@@ -132,6 +138,9 @@ export async function createAdminBooking(
     if (!Number.isInteger(value) || value < 0) {
       throw new BookingError("INVALID_PRICING", `${label} must be a non-negative integer (paise), got ${value}`);
     }
+  }
+  if (input.gstEnabled && (!Number.isInteger(input.gstRateBps) || input.gstRateBps < 0)) {
+    throw new BookingError("INVALID_PRICING", `gstRateBps must be a non-negative integer, got ${input.gstRateBps}`);
   }
 
   // ── Eligibility: LIVE ON WEBSITE + BOOKABLE. No date-availability check —
@@ -151,31 +160,30 @@ export async function createAdminBooking(
   }
   if (nights < 1) throw new BookingError("INVALID_DATES", "at least one night required");
 
-  const finalBookingAmountPaise =
-    input.accommodationAmountPaise - input.discountPaise + input.additionalChargesPaise;
-  if (finalBookingAmountPaise < 0) {
-    throw new BookingError("INVALID_PRICING", "discount cannot exceed accommodation plus additional charges");
+  // The ONE place accommodation/taxable/GST/final amounts are computed —
+  // never trust a client-submitted total, always derive it server-side from
+  // Price Per Night × Nights (see src/lib/booking/admin-pricing.ts).
+  let pricing;
+  try {
+    pricing = computeAdminBookingPricing(
+      {
+        pricePerNightPaise: input.pricePerNightPaise,
+        nights,
+        discountPaise: input.discountPaise,
+        additionalChargesPaise: input.additionalChargesPaise,
+        gstEnabled: input.gstEnabled,
+        gstRateBps: input.gstRateBps,
+      },
+      now,
+    );
+  } catch (err) {
+    throw new BookingError("INVALID_PRICING", err instanceof Error ? err.message : String(err));
   }
+  const { accommodationAmountPaise, finalBookingAmountPaise, taxSnapshot } = pricing;
 
   const isInternalInventory = property.hostId == null;
   const hostId = property.hostId ?? (await internalEarthyUserId(db));
   const policyType = property.cancellationPolicy ?? FINANCE_DEFAULTS.propertyCancellationPolicy;
-
-  // No GST in the admin Bookings UI (Phase 1) — snapshot a zero-rate entry so
-  // the NOT NULL gst_rate_bps / tax_snapshot columns still hold something
-  // self-describing, without surfacing tax anywhere above this function.
-  const zeroTaxSnapshot = {
-    category: "accommodation" as const,
-    version: TAX_RULE_VERSION,
-    rateBps: 0,
-    ruleId: null,
-    thresholdPaise: null,
-    perUnitPerDayPaise: null,
-    taxableAmountPaise: input.accommodationAmountPaise,
-    gstPaise: 0,
-    pendingCaConfirmation: false,
-    snapshotAt: now.toISOString(),
-  };
 
   return db.transaction(async (tx) => {
     const { id: guestId } = await findOrCreateGuest(tx, input.guest);
@@ -202,13 +210,15 @@ export async function createAdminBooking(
         unitsCount: 1,
         currency: "INR",
         // Accommodation Amount is stored in the pre-existing guest_price_paise
-        // column; guest_total_paise mirrors Final Booking Amount since no GST
-        // is added on top of it in this flow.
-        guestPricePaise: input.accommodationAmountPaise,
+        // column (= pricePerNightPaise × nights, computed above);
+        // guest_total_paise mirrors Final Booking Amount (which now includes
+        // GST when enabled, same as the gateway flow's guest_total_paise).
+        guestPricePaise: accommodationAmountPaise,
         guestTotalPaise: finalBookingAmountPaise,
         pricingEntryMode: "direct_price",
         hostNetRatePaise: null,
         earthyMarkupPaise: null,
+        pricePerNightPaise: input.pricePerNightPaise,
         discountPaise: input.discountPaise,
         additionalChargesPaise: input.additionalChargesPaise,
         securityDepositPaise: input.securityDepositPaise,
@@ -221,8 +231,8 @@ export async function createAdminBooking(
         financialStatus: "OPEN",
         cancellationPolicyType: policyType,
         cancellationPolicySnapshot: buildCancellationSnapshot(policyType, now),
-        gstRateBps: 0,
-        taxSnapshot: zeroTaxSnapshot,
+        gstRateBps: taxSnapshot.rateBps,
+        taxSnapshot,
         isInternalInventory,
         createdByAdminId: input.createdByAdminId,
       })

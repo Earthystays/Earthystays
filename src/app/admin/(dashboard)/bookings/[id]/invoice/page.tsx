@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getDb } from "@/db/client";
 import * as schema from "@/db/schema";
 import { nightsBetween } from "@/lib/booking/overlap";
+import type { TaxSnapshot } from "@/lib/finance/tax";
 import { InvoiceView, type InvoiceData } from "./invoice-view";
 
 export const dynamic = "force-dynamic";
@@ -29,6 +30,8 @@ export default async function BookingInvoicePage({ params }: { params: Promise<{
 
   const finalAmountPaise = booking.finalBookingAmountPaise ?? booking.guestTotalPaise;
   const paidSoFarPaise = paymentRows.reduce((sum, p) => sum + p.amountPaise, 0);
+  const gstRateBps = booking.gstRateBps ?? 0;
+  const taxSnapshot = gstRateBps > 0 ? (booking.taxSnapshot as TaxSnapshot) : null;
   const adultsCount = booking.adultsCount ?? booking.guestsCount;
   const childrenCount = booking.childrenCount ?? 0;
 
@@ -56,6 +59,9 @@ export default async function BookingInvoicePage({ params }: { params: Promise<{
     discountRupees: booking.discountPaise / 100,
     additionalChargesRupees: booking.additionalChargesPaise / 100,
     securityDepositRupees: booking.securityDepositPaise / 100,
+    gstRateBps,
+    taxableAmountRupees: taxSnapshot ? taxSnapshot.taxableAmountPaise / 100 : null,
+    gstAmountRupees: taxSnapshot ? taxSnapshot.gstPaise / 100 : null,
     finalAmountRupees: finalAmountPaise / 100,
     balanceDueRupees: (finalAmountPaise - paidSoFarPaise) / 100,
 

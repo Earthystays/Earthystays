@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getDb } from "@/db/client";
 import * as schema from "@/db/schema";
 import { nightsBetween } from "@/lib/booking/overlap";
+import type { TaxSnapshot } from "@/lib/finance/tax";
 import { BookingDetailView, type BookingDetail } from "./booking-detail-view";
 import type { BookingPaymentEntry } from "./payment-ledger";
 import type { BookingStatus } from "../bookings-table";
@@ -47,6 +48,11 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
 
   const finalAmountPaise = booking.finalBookingAmountPaise ?? booking.guestTotalPaise;
   const paidSoFarPaise = paymentRows.reduce((sum, p) => sum + p.amountPaise, 0);
+  // GST is 0 for every booking created before this existed, and for any
+  // admin booking where GST wasn't enabled — the detail/invoice/export views
+  // only show a GST line when gstRateBps > 0, so old rows render unchanged.
+  const gstRateBps = booking.gstRateBps ?? 0;
+  const taxSnapshot = gstRateBps > 0 ? (booking.taxSnapshot as TaxSnapshot) : null;
 
   const payments: BookingPaymentEntry[] = paymentRows.map((p) => ({
     id: p.id,
@@ -83,10 +89,14 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
     childrenCount,
     source: booking.bookingSource ? (SOURCE_LABEL[booking.bookingSource] ?? booking.bookingSource) : "—",
 
+    pricePerNightRupees: booking.pricePerNightPaise != null ? booking.pricePerNightPaise / 100 : null,
     accommodationAmountRupees: booking.guestPricePaise / 100,
     discountRupees: booking.discountPaise / 100,
     additionalChargesRupees: booking.additionalChargesPaise / 100,
     securityDepositRupees: booking.securityDepositPaise / 100,
+    gstRateBps,
+    taxableAmountRupees: taxSnapshot ? taxSnapshot.taxableAmountPaise / 100 : null,
+    gstAmountRupees: taxSnapshot ? taxSnapshot.gstPaise / 100 : null,
     finalAmountRupees: finalAmountPaise / 100,
     balanceDueRupees: (finalAmountPaise - paidSoFarPaise) / 100,
 

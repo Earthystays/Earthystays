@@ -4,6 +4,7 @@ import { requireAdminApi } from "@/lib/admin-auth";
 import { getDb } from "@/db/client";
 import * as schema from "@/db/schema";
 import { nightsBetween } from "@/lib/booking/overlap";
+import type { TaxSnapshot } from "@/lib/finance/tax";
 
 /**
  * Full admin check — signature, expiry AND revocation. Identical to what every
@@ -95,9 +96,13 @@ export async function GET() {
     "Status",
     "Payment Status",
     "Source",
+    "Price Per Night (INR)",
     "Accommodation Amount (INR)",
     "Discount (INR)",
     "Additional Charges (INR)",
+    "Taxable Amount (INR)",
+    "GST Rate (%)",
+    "GST Amount (INR)",
     "Security Deposit (INR)",
     "Final Amount (INR)",
     "Amount Paid (INR)",
@@ -116,6 +121,8 @@ export async function GET() {
     const finalAmountPaise = b.finalBookingAmountPaise ?? b.guestTotalPaise;
     const paidPaise = paidPaiseByBooking.get(b.id) ?? 0;
     const nights = b.checkIn && b.checkOut ? nightsBetween(b.checkIn, b.checkOut) : 0;
+    const gstRateBps = b.gstRateBps ?? 0;
+    const taxSnapshot = gstRateBps > 0 ? (b.taxSnapshot as TaxSnapshot) : null;
 
     return [
       b.bookingNumber,
@@ -132,9 +139,13 @@ export async function GET() {
       STATUS_LABEL[b.bookingStatus] ?? b.bookingStatus,
       PAYMENT_STATUS_LABEL[b.paymentStatus] ?? b.paymentStatus,
       b.bookingSource ? (SOURCE_LABEL[b.bookingSource] ?? b.bookingSource) : "",
+      b.pricePerNightPaise != null ? toRupees(b.pricePerNightPaise) : "",
       toRupees(b.guestPricePaise),
       toRupees(b.discountPaise),
       toRupees(b.additionalChargesPaise),
+      taxSnapshot ? toRupees(taxSnapshot.taxableAmountPaise) : "",
+      taxSnapshot ? (gstRateBps / 100).toFixed(2) : "",
+      taxSnapshot ? toRupees(taxSnapshot.gstPaise) : "",
       toRupees(b.securityDepositPaise),
       toRupees(finalAmountPaise),
       toRupees(paidPaise),

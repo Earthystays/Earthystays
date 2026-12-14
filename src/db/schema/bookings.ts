@@ -172,6 +172,13 @@ export const bookings = pgTable(
     /** Nullable (not every booking-creation path populates it, e.g. the
      *  dormant ./service.ts gateway flow) — always set by createAdminBooking. */
     finalBookingAmountPaise: bigint("final_booking_amount_paise", { mode: "number" }),
+    /** Admin Bookings UI per-night pricing (added after Phase 1 launch) —
+     *  guest_price_paise/accommodation amount = this × nights. Nullable:
+     *  bookings created before this existed only ever stored the lump-sum
+     *  total, never a nightly rate, so there's nothing to backfill. GST (if
+     *  any) lives in gst_rate_bps/tax_snapshot above, reused rather than
+     *  duplicated — see src/lib/booking/admin-pricing.ts. */
+    pricePerNightPaise: bigint("price_per_night_paise", { mode: "number" }),
 
     bookingSource: bookingSource("booking_source"),
     /** Staff-only: never exposed on any guest-facing route. */

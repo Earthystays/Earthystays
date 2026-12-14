@@ -65,7 +65,7 @@ function revalidateBookingPaths(bookingId?: string) {
  *  integer paise. Throws a human-readable error (surfaced via the ?error=
  *  redirect param) rather than letting a malformed amount reach
  *  admin-service as NaN. Blank/missing is treated as 0 — every money field
- *  on the Create Booking form except accommodationAmount is optional. */
+ *  on the Create Booking form except pricePerNight is optional. */
 function parseRupees(formData: FormData, field: string, { required = false } = {}): number {
   const raw = String(formData.get(field) ?? "").trim();
   if (!raw) {
@@ -121,10 +121,15 @@ export async function createAdminBookingAction(formData: FormData): Promise<void
 
   let result;
   try {
-    const accommodationAmountPaise = parseRupees(formData, "accommodationAmount", { required: true });
+    const pricePerNightPaise = parseRupees(formData, "pricePerNight", { required: true });
     const discountPaise = parseRupees(formData, "discountAmount");
     const additionalChargesPaise = parseRupees(formData, "additionalCharges");
     const securityDepositPaise = parseRupees(formData, "securityDeposit");
+    const gstEnabled = field(formData, "gstEnabled") === "true";
+    const gstRateBps = gstEnabled ? Number(field(formData, "gstRateBps") || "0") : 0;
+    if (gstEnabled && (!Number.isInteger(gstRateBps) || gstRateBps < 0)) {
+      throw new Error(`gstRateBps must be a non-negative whole number of basis points, got "${field(formData, "gstRateBps")}"`);
+    }
 
     const bookingSourceValues: readonly string[] = schema.bookingSource.enumValues;
     if (!bookingSourceValues.includes(bookingSourceRaw)) {
@@ -163,10 +168,12 @@ export async function createAdminBookingAction(formData: FormData): Promise<void
           state: guestState || undefined,
           country: guestCountry || undefined,
         },
-        accommodationAmountPaise,
+        pricePerNightPaise,
         discountPaise,
         additionalChargesPaise,
         securityDepositPaise,
+        gstEnabled,
+        gstRateBps,
         bookingSource: bookingSourceRaw as (typeof schema.bookingSource.enumValues)[number],
         internalNotes: internalNotes || null,
         initialPayment,

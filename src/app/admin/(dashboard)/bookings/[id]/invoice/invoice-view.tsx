@@ -31,6 +31,10 @@ export type InvoiceData = {
   discountRupees: number;
   additionalChargesRupees: number;
   securityDepositRupees: number;
+  /** 0 for every invoice without GST — the GST/taxable lines only render when this is > 0. */
+  gstRateBps: number;
+  taxableAmountRupees: number | null;
+  gstAmountRupees: number | null;
   finalAmountRupees: number;
   balanceDueRupees: number;
 
@@ -70,6 +74,8 @@ function LineRow({ label, value, muted }: { label: string; value: string; muted?
 
 export function InvoiceView({ data }: { data: InvoiceData }) {
   const paidSoFarRupees = data.finalAmountRupees - data.balanceDueRupees;
+  const hasGst = data.gstRateBps > 0 && data.taxableAmountRupees != null && data.gstAmountRupees != null;
+  const gstPercent = (data.gstRateBps / 100).toFixed(2).replace(/\.00$/, "");
 
   return (
     <div className="print:bg-white print:p-0">
@@ -126,6 +132,15 @@ export function InvoiceView({ data }: { data: InvoiceData }) {
             )}
             {data.additionalChargesRupees > 0 && (
               <LineRow label="Additional charges" value={INR.format(data.additionalChargesRupees)} />
+            )}
+            {hasGst && (
+              <>
+                <div className="mt-1 flex items-center justify-between gap-4 border-t border-[hsl(38_18%_90%)] pt-2">
+                  <span className="text-xs font-medium text-[#8A8072]">Taxable amount</span>
+                  <span className="admin-numeric text-xs font-medium text-[#2A2A2A]">{INR.format(data.taxableAmountRupees!)}</span>
+                </div>
+                <LineRow label={`GST (${gstPercent}%)`} value={INR.format(data.gstAmountRupees!)} />
+              </>
             )}
             <div className="mt-2 flex items-center justify-between gap-4 border-t border-[hsl(38_18%_90%)] pt-3">
               <span className="text-sm font-semibold text-[#2A2A2A]">Total</span>

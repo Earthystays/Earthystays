@@ -365,7 +365,7 @@ export async function sendBookingConfirmationEmailAction(bookingId: string): Pro
   const finalAmountPaise = booking.finalBookingAmountPaise ?? booking.guestTotalPaise;
   const paidSoFarPaise = paymentRows.reduce((sum, p) => sum + p.amountPaise, 0);
 
-  const sent = await notifyGuestOfBookingConfirmation({
+  const result = await notifyGuestOfBookingConfirmation({
     to: guest.email,
     guestName: guest.fullName,
     bookingNumber: booking.bookingNumber,
@@ -377,8 +377,8 @@ export async function sendBookingConfirmationEmailAction(bookingId: string): Pro
     balanceDueRupees: (finalAmountPaise - paidSoFarPaise) / 100,
   });
 
-  if (!sent) {
-    return { ok: false, error: "Email not sent — RESEND_API_KEY is not configured on this server" };
+  if (!result.ok) {
+    return { ok: false, error: `Email not sent — ${result.error ?? "unknown error"}` };
   }
 
   await logAdminAction({

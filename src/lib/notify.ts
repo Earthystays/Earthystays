@@ -22,14 +22,24 @@ export function appOrigin(): string {
   return "http://localhost:3001";
 }
 
-/** Returns whether the email was actually dispatched (false when RESEND_API_KEY
- *  is unset, `to` is empty, or the request itself failed) — existing callers
- *  fire-and-forget this and don't need the result, but new callers that
- *  report back to an admin (e.g. a "send confirmation" button) do. */
-export async function sendEmail(to: string, subject: string, lines: string[]): Promise<boolean> {
-  if (!process.env.RESEND_API_KEY || !to) return false;
+export type SendEmailResult = { ok: boolean; error?: string };
+
+/** Returns whether the email was actually accepted by Resend (ok:false when
+ *  RESEND_API_KEY is unset, `to` is empty, the request itself failed, OR
+ *  Resend returned a non-2xx response — e.g. the sandbox sender's "can only
+ *  send to your own address until a domain is verified" rejection, a bad
+ *  address, a revoked key, rate limiting — `error` carries Resend's own
+ *  message in that case). A prior version of this function only checked
+ *  whether `fetch()` itself threw, which it never does for an HTTP error
+ *  status (fetch only throws on network-level failures) — so every
+ *  API-level rejection was silently reported as a success. Existing callers
+ *  fire-and-forget this and don't need the result, but callers that report
+ *  back to an admin (e.g. a "send confirmation" button) do. */
+export async function sendEmail(to: string, subject: string, lines: string[]): Promise<SendEmailResult> {
+  if (!process.env.RESEND_API_KEY) return { ok: false, error: "RESEND_API_KEY is not configured on this server" };
+  if (!to) return { ok: false, error: "no recipient address" };
   try {
-    await fetch("https://api.resend.com/emails", {
+    const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -42,10 +52,22 @@ export async function sendEmail(to: string, subject: string, lines: string[]): P
         text: lines.join("\n"),
       }),
     });
-    return true;
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      let message = body;
+      try {
+        message = JSON.parse(body).message ?? body;
+      } catch {
+        /* not JSON — use the raw body */
+      }
+      console.error(`[notify] email send rejected by Resend (${res.status})`, body);
+      return { ok: false, error: `Resend rejected this (${res.status}): ${message}` };
+    }
+    return { ok: true };
   } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
     console.error("[notify] email send failed", err);
-    return false;
+    return { ok: false, error: message };
   }
 }
 
@@ -174,7 +196,7 @@ export async function notifyGuestOfBookingConfirmation(input: {
   checkOut: string;
   finalAmountRupees: number;
   balanceDueRupees: number;
-}): Promise<boolean> {
+}): Promise<SendEmailResult> {
   const firstName = input.guestName.trim().split(" ")[0] || "there";
   const inr = (rupees: number) => `₹${Math.round(rupees).toLocaleString("en-IN")}`;
   const place = input.propertyPlace ? `, ${input.propertyPlace}` : "";

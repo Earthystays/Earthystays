@@ -50,10 +50,13 @@ export function PropertyIdentity({
             type="text"
             value={code}
             onChange={(e) => setCode(e.target.value)}
-            placeholder="e.g. OV-01"
+            placeholder="e.g. ES-GA-123"
             className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring/40"
           />
-          <p className="mt-1 text-[11px] text-[#8A8072]">Searchable in the New Booking property picker.</p>
+          <p className="mt-1 text-[11px] text-[#8A8072]">
+            Searchable in the New Booking property picker. Set this to the SAME code as the matching Availability
+            Desk property to link the two — must be unique across all listings.
+          </p>
         </div>
         <div>
           <label className="mb-1.5 block text-xs font-medium text-[#857B6C]" htmlFor={`internal-name-${slug}`}>

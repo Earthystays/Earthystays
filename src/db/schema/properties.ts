@@ -13,7 +13,7 @@
  *
  * Financial booking logic is NOT implemented here (Phase C+).
  */
-import { bigint, boolean, index, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { bigint, boolean, index, jsonb, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import { createdAt, updatedAt } from "./_shared";
 import { cancellationPolicy, listingStatus, propertyType } from "./enums";
 import { users } from "./users";
@@ -57,9 +57,14 @@ export const properties = pgTable(
     isBookable: boolean("is_bookable").notNull().default(false),
 
     /**
-     * Short admin-assigned identifier (e.g. "OV-01") for fast lookup —
-     * searchable in the Admin Bookings property picker alongside name/city.
-     * Never shown on the public website.
+     * Short admin-assigned identifier (e.g. "ES-GA-123"), stored uppercased —
+     * searchable in the Admin Bookings property picker, and the join key
+     * against the separate Availability & Pricing Desk app's own (also
+     * unique) property code, so the two systems can be linked by code
+     * instead of relying solely on name/Airbnb-room-id matching (see
+     * src/lib/availability-site-match.ts). Unique when set; many rows may
+     * still be null (no code assigned yet). Never shown on the public
+     * website.
      */
     code: text("code"),
 
@@ -87,7 +92,7 @@ export const properties = pgTable(
     index("properties_type_idx").on(t.type),
     index("properties_status_idx").on(t.status),
     index("properties_destination_idx").on(t.destinationSlug),
-    index("properties_code_idx").on(t.code),
+    uniqueIndex("properties_code_idx").on(t.code),
     index("properties_bookable_idx").on(t.isBookable),
   ],
 );

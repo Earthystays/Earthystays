@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 export default async function AvailabilityPropertiesPage() {
   const properties = await fetchAvailabilityProperties();
-  const matchSiteListing = buildSiteListingMatcher();
+  const matchSiteListing = await buildSiteListingMatcher();
   const sorted = [...properties]
     .sort((a, b) => a.name.localeCompare(b.name))
     .map((p) => ({ ...p, siteListing: matchSiteListing(p) }));

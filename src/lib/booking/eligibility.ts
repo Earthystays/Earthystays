@@ -70,29 +70,55 @@ export type BookableProperty = {
   internalName: string | null;
 };
 
+/** Postgres unique-violation SQLSTATE — same dual check (raw driver error vs
+ *  this drizzle-orm version's DrizzleQueryError wrapper) as isExclusionViolation
+ *  in admin-service.ts; see that comment for why both are checked. */
+const UNIQUE_VIOLATION = "23505";
+function isUniqueViolation(err: unknown): boolean {
+  const code = (err as { code?: string } | undefined)?.code
+    ?? (err as { cause?: { code?: string } } | undefined)?.cause?.code;
+  return code === UNIQUE_VIOLATION;
+}
+
 /**
  * Sets the admin/host-only property code and internal name (Postgres-only —
  * never written to data/villas.json, never shown on the public site). Mirrors
  * setPropertyBookable: throws if no properties row exists for this slug yet.
+ *
+ * The code is stored trimmed + uppercased so it reliably matches the separate
+ * Availability & Pricing Desk app's own property code (its format, e.g.
+ * "ES-GA-123", is already uppercase) — see matchSiteListing in
+ * availability-site-match.ts, which joins on this column. It must stay
+ * unique: two site listings sharing one code would make that join ambiguous,
+ * so a duplicate throws a friendly error instead of a raw constraint error
+ * (same pattern the Availability Desk already uses for its own code column).
  */
 export async function setPropertyIdentity(
   db: Database,
   slug: string,
   identity: { code: string | null; internalName: string | null },
 ): Promise<void> {
-  const [updated] = await db
-    .update(schema.properties)
-    .set({
-      code: identity.code?.trim() || null,
-      internalName: identity.internalName?.trim() || null,
-      updatedAt: new Date(),
-    })
-    .where(eq(schema.properties.slug, slug))
-    .returning({ slug: schema.properties.slug });
-  if (!updated) {
-    throw new Error(
-      `No properties row for slug "${slug}" — this villa hasn't been through the data import yet.`,
-    );
+  const code = identity.code?.trim().toUpperCase() || null;
+  try {
+    const [updated] = await db
+      .update(schema.properties)
+      .set({
+        code,
+        internalName: identity.internalName?.trim() || null,
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.properties.slug, slug))
+      .returning({ slug: schema.properties.slug });
+    if (!updated) {
+      throw new Error(
+        `No properties row for slug "${slug}" — this villa hasn't been through the data import yet.`,
+      );
+    }
+  } catch (err) {
+    if (isUniqueViolation(err)) {
+      throw new Error(`Property code "${code}" is already in use by another listing.`);
+    }
+    throw err;
   }
 }
 

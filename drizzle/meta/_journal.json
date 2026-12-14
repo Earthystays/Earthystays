@@ -78,6 +78,13 @@
       "when": 1797600000000,
       "tag": "0010_property_code_internal_name",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797700000000,
+      "tag": "0011_property_code_unique",
+      "breakpoints": true
     }
   ]
 }

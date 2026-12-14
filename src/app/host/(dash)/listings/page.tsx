@@ -1,6 +1,9 @@
 import Link from "next/link";
 import Image from "next/image";
+import { inArray } from "drizzle-orm";
 import { Camera, ChevronRight, MapPin, Star, CalendarDays, Tag, BarChart3, Plus } from "lucide-react";
+import { getDb } from "@/db/client";
+import * as schema from "@/db/schema";
 import { requireHost } from "@/lib/host-auth";
 import {
   bookingsForMonth,
@@ -60,6 +63,20 @@ export default async function HostListingsPage({
   const listings = [...data.listings].sort(
     (a, b) => (a.status === "rejected" ? 0 : 1) - (b.status === "rejected" ? 0 : 1),
   );
+
+  // Internal name — admin/host-only, never public. Shown here in place of (or
+  // alongside) the public listing name per the plan to eventually drop
+  // property names from the public site entirely while hosts keep seeing a
+  // stable internal name on their own dashboard.
+  const slugs = listings.map((l) => l.slug);
+  const internalNameBySlug: Record<string, string | null> = {};
+  if (slugs.length) {
+    const rows = await getDb().query.properties.findMany({
+      where: inArray(schema.properties.slug, slugs),
+      columns: { slug: true, internalName: true },
+    });
+    for (const r of rows) internalNameBySlug[r.slug] = r.internalName;
+  }
 
   const now = new Date();
   const year = now.getFullYear();
@@ -139,6 +156,11 @@ export default async function HostListingsPage({
                   <Link href={`/host/listings/${l.slug}/edit`} className="mt-2 block">
                     <h2 className="font-display text-[22px] leading-snug hover:underline sm:text-2xl">{l.name}</h2>
                   </Link>
+                  {internalNameBySlug[l.slug] && (
+                    <p className="mt-0.5 text-[13px] text-muted-foreground">
+                      Internal: {internalNameBySlug[l.slug]}
+                    </p>
+                  )}
                   {l.reviewCount > 0 && (
                     <p className="mt-1.5 flex items-center gap-1.5 text-sm">
                       <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />

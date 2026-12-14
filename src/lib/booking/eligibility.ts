@@ -64,7 +64,37 @@ export type BookableProperty = {
   bedrooms: number | null;
   type: string;
   hostId: string | null;
+  /** Short admin-assigned identifier (e.g. "OV-01"); null if never set. */
+  code: string | null;
+  /** Admin/host-only label; null if never set. Never shown to guests. */
+  internalName: string | null;
 };
+
+/**
+ * Sets the admin/host-only property code and internal name (Postgres-only —
+ * never written to data/villas.json, never shown on the public site). Mirrors
+ * setPropertyBookable: throws if no properties row exists for this slug yet.
+ */
+export async function setPropertyIdentity(
+  db: Database,
+  slug: string,
+  identity: { code: string | null; internalName: string | null },
+): Promise<void> {
+  const [updated] = await db
+    .update(schema.properties)
+    .set({
+      code: identity.code?.trim() || null,
+      internalName: identity.internalName?.trim() || null,
+      updatedAt: new Date(),
+    })
+    .where(eq(schema.properties.slug, slug))
+    .returning({ slug: schema.properties.slug });
+  if (!updated) {
+    throw new Error(
+      `No properties row for slug "${slug}" — this villa hasn't been through the data import yet.`,
+    );
+  }
+}
 
 /**
  * The property selector for "New Booking": Postgres is_bookable=true rows,
@@ -89,6 +119,8 @@ export async function listBookableProperties(db: Database): Promise<BookableProp
       bedrooms: villa?.bedrooms ?? null,
       type: p.type,
       hostId: p.hostId,
+      code: p.code,
+      internalName: p.internalName,
     });
   }
   return results;

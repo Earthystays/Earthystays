@@ -8,22 +8,36 @@ import { formatINR } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { DeleteVillaButton } from "./delete-button";
 import { AssignHostButton } from "./assign-host-modal";
+import { BookableCell } from "./bookable-cell";
 
 type TypeFilter = "all" | "villa" | "apartment";
+type BookableFilter = "all" | "bookable" | "not_bookable";
 
 export type HostInfo = { name: string; email: string };
+
+export type PropertyMeta = {
+  isBookable: boolean;
+  code: string | null;
+  internalName: string | null;
+};
 
 export function VillasTable({
   villas,
   hostsById,
+  propertyMetaBySlug,
 }: {
   villas: Villa[];
   /** userId → host, for the Host column. */
   hostsById: Record<string, HostInfo>;
+  /** slug → Postgres-only admin metadata, for the Bookable column. */
+  propertyMetaBySlug: Record<string, PropertyMeta>;
 }) {
   const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
   const [cityFilter, setCityFilter] = useState<string>("all");
+  const [bookableFilter, setBookableFilter] = useState<BookableFilter>("all");
+
+  const notBookableCount = villas.filter((v) => !propertyMetaBySlug[v.slug]?.isBookable).length;
 
   // Build the list of cities present in the data, scoped by the current type
   const cityOptions = useMemo(() => {
@@ -43,6 +57,9 @@ export function VillasTable({
     return villas.filter((v) => {
       if (typeFilter !== "all" && (v.type ?? "villa") !== typeFilter) return false;
       if (cityFilter !== "all" && (v.city ?? "").trim() !== cityFilter) return false;
+      const meta = propertyMetaBySlug[v.slug];
+      if (bookableFilter === "bookable" && !meta?.isBookable) return false;
+      if (bookableFilter === "not_bookable" && meta?.isBookable) return false;
       if (!q) return true;
       const haystack = [
         v.name,
@@ -53,12 +70,14 @@ export function VillasTable({
         v.city ?? "",
         v.locationNote,
         v.type ?? "villa",
+        meta?.code ?? "",
+        meta?.internalName ?? "",
       ]
         .join(" ")
         .toLowerCase();
       return haystack.includes(q);
     });
-  }, [villas, query, typeFilter, cityFilter]);
+  }, [villas, query, typeFilter, cityFilter, bookableFilter, propertyMetaBySlug]);
 
   // Reset city filter if the selected city disappears when type changes
   const cityFilterValid =
@@ -78,7 +97,7 @@ export function VillasTable({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by name, slug, city, state, or destination…"
+            placeholder="Search by name, code, internal name, slug, city, state, or destination…"
             className="h-10 w-full rounded-md border border-input bg-background pl-10 pr-9 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/40"
           />
           {query && (
@@ -151,14 +170,44 @@ export function VillasTable({
         </div>
       )}
 
+      {/* Bookable filter — surfaces the usual reason a live property never
+          appears in the New Booking property picker: is_bookable missing. */}
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+        <span className="text-muted-foreground">Admin Bookings:</span>
+        {(
+          [
+            ["all", "All"],
+            ["bookable", "Bookable"],
+            ["not_bookable", "Not bookable"],
+          ] as [BookableFilter, string][]
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            onClick={() => setBookableFilter(value)}
+            className={`rounded-full border px-3 py-1 transition-colors ${
+              bookableFilter === value
+                ? "border-[#3E4A3A] bg-[#3E4A3A] text-white"
+                : "border-border text-muted-foreground hover:bg-muted hover:text-foreground"
+            }`}
+          >
+            {label}
+            {value === "not_bookable" && notBookableCount > 0 && (
+              <span className="ml-1.5 opacity-70 tabular-nums">{notBookableCount}</span>
+            )}
+          </button>
+        ))}
+      </div>
+
       <div className="mt-4 overflow-hidden rounded-2xl border border-border/60 bg-card">
         <table className="w-full text-sm table-fixed">
           <colgroup>
-            <col className="w-[38%]" />
-            <col className="w-[16%]" />
+            <col className="w-[32%]" />
+            <col className="w-[14%]" />
+            <col className="w-[11%]" />
+            <col className="w-[11%]" />
             <col className="w-[12%]" />
-            <col className="w-[12%]" />
-            <col className="w-[22%]" />
+            <col className="w-[20%]" />
           </colgroup>
           <thead className="border-b border-border/60 bg-[hsl(38_30%_93%)]/60 text-left text-[11px] font-semibold uppercase tracking-[0.06em] text-[#857B6C]">
             <tr>
@@ -166,13 +215,14 @@ export function VillasTable({
               <th className="px-5 py-3">Location</th>
               <th className="px-5 py-3">Details</th>
               <th className="px-5 py-3 text-right">Price / night</th>
+              <th className="px-5 py-3">Admin Bookings</th>
               <th className="px-5 py-3 text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border/60">
             {filtered.length === 0 ? (
               <tr>
-                <td colSpan={5} className="px-5 py-16 text-center">
+                <td colSpan={6} className="px-5 py-16 text-center">
                   <p className="admin-section-title">No matches</p>
                   <p className="mt-2 text-sm text-muted-foreground">
                     Try a different name, city, or clear the search.
@@ -183,6 +233,7 @@ export function VillasTable({
               filtered.map((v) => {
                 const host = v.hostId ? hostsById[v.hostId] : undefined;
                 const stateOrDest = v.state || v.destinationSlug.replace(/-/g, " ");
+                const meta = propertyMetaBySlug[v.slug];
                 return (
                 <tr key={v.slug} className="align-top hover:bg-muted/30">
                   <td className="px-5 py-4">
@@ -191,6 +242,11 @@ export function VillasTable({
                         <p className="truncate font-medium text-foreground">
                           {highlight(v.name, query)}
                         </p>
+                        {meta?.internalName && (
+                          <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                            Internal: {highlight(meta.internalName, query)}
+                          </p>
+                        )}
                         <p className="mt-0.5 truncate text-xs text-muted-foreground">
                           {v.tagline}
                         </p>
@@ -198,6 +254,11 @@ export function VillasTable({
                           <Badge variant="outline" className="rounded-full px-2 py-0 text-[10px] capitalize">
                             {v.type ?? "villa"}
                           </Badge>
+                          {meta?.code && (
+                            <Badge variant="outline" className="rounded-full px-2 py-0 text-[10px] font-mono">
+                              {highlight(meta.code, query)}
+                            </Badge>
+                          )}
                           {v.featured && (
                             <Badge variant="secondary" className="rounded-full px-2 py-0 text-[10px]">
                               Featured
@@ -221,6 +282,9 @@ export function VillasTable({
                   </td>
                   <td className="admin-numeric px-5 py-4 text-right font-medium text-foreground whitespace-nowrap">
                     {formatINR(v.pricePerNight)}
+                  </td>
+                  <td className="px-5 py-4">
+                    <BookableCell slug={v.slug} initialBookable={meta?.isBookable ?? null} />
                   </td>
                   <td className="px-5 py-4">
                     <div className="flex items-center justify-end gap-1">

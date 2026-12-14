@@ -34,6 +34,8 @@ type PropertyOption = {
   name: string
   city: string | null
   state: string | null
+  code: string | null
+  internalName: string | null
 }
 
 type GuestOption = {
@@ -204,8 +206,9 @@ function PropertyCombobox({
   const [open, setOpen] = React.useState(false)
   const [query, setQuery] = React.useState("")
   const selected = properties.find((property) => property.slug === value)
+  const displayName = (property: PropertyOption) => property.internalName || property.name
   const filtered = properties.filter((property) =>
-    `${property.name} ${property.city ?? ""} ${property.state ?? ""}`
+    `${property.name} ${property.internalName ?? ""} ${property.code ?? ""} ${property.city ?? ""} ${property.state ?? ""}`
       .toLowerCase()
       .includes(query.toLowerCase())
   )
@@ -222,7 +225,7 @@ function PropertyCombobox({
           >
             <span className="truncate text-left">
               {selected
-                ? `${selected.name}${selected.city ? ` · ${selected.city}` : ""}`
+                ? `${displayName(selected)}${selected.city ? ` · ${selected.city}` : ""}`
                 : "Search and choose a property"}
             </span>
             <ChevronsUpDown className="ml-2 size-4 shrink-0 opacity-50" />
@@ -236,7 +239,7 @@ function PropertyCombobox({
             autoFocus
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search property or city..."
+            placeholder="Search by name, code, or city..."
             className="pl-8"
           />
         </div>
@@ -254,7 +257,14 @@ function PropertyCombobox({
                 }}
               >
                 <span>
-                  <span className="block font-medium">{property.name}</span>
+                  <span className="flex items-center gap-1.5 font-medium">
+                    {displayName(property)}
+                    {property.code && (
+                      <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] font-normal text-muted-foreground">
+                        {property.code}
+                      </span>
+                    )}
+                  </span>
                   <span className="text-xs text-muted-foreground">
                     {[property.city, property.state].filter(Boolean).join(", ")}
                   </span>

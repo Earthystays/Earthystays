@@ -42,7 +42,14 @@ export default async function NewBookingPage({ searchParams }: { searchParams: S
       </header>
 
       <CreateBookingForm
-        properties={properties.map((p) => ({ slug: p.slug, name: p.name, city: p.city, state: p.state }))}
+        properties={properties.map((p) => ({
+          slug: p.slug,
+          name: p.name,
+          city: p.city,
+          state: p.state,
+          code: p.code,
+          internalName: p.internalName,
+        }))}
         recentGuests={recentGuests}
         action={createAdminBookingAction}
         defaultValues={{ propertySlug: sp.propertySlug, inquiryId: sp.inquiryId }}

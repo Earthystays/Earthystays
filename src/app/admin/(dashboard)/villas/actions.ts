@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { readJson, writeJson } from "@/lib/storage";
 import type { Villa } from "@/lib/types";
 import { getDb } from "@/db/client";
-import { setPropertyBookable } from "@/lib/booking/eligibility";
+import { setPropertyBookable, setPropertyIdentity } from "@/lib/booking/eligibility";
 
 type ActionResult = { ok: true } | { ok: false; error: string };
 
@@ -32,6 +32,37 @@ export async function setPropertyBookableAction(slug: string, enabled: boolean):
     summary: `Property ${slug} ${enabled ? "enabled" : "disabled"} for Admin Bookings`,
   });
   revalidatePath(`/admin/villas/${slug}/edit`);
+  return { ok: true };
+}
+
+/**
+ * The villa edit page's "Property code" + "Internal name" fields. Postgres
+ * only (properties.code / properties.internal_name) — never data/villas.json,
+ * never shown on any public/guest-facing surface. Used in the New Booking
+ * property picker's search and display, and in the admin properties list.
+ */
+export async function setPropertyIdentityAction(
+  slug: string,
+  identity: { code: string; internalName: string },
+): Promise<ActionResult> {
+  await requireAdmin();
+  try {
+    await setPropertyIdentity(getDb(), slug, {
+      code: identity.code,
+      internalName: identity.internalName,
+    });
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+
+  await logAdminAction({
+    action: "property.identity_changed",
+    entity: "villa",
+    entityId: slug,
+    summary: `Property ${slug} code/internal name updated`,
+  });
+  revalidatePath(`/admin/villas/${slug}/edit`);
+  revalidatePath("/admin/villas");
   return { ok: true };
 }
 

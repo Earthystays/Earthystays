@@ -18,6 +18,7 @@ import { NewVillaForm } from "../../new/form";
 import { villaToFormValues } from "../../villa-to-values";
 import { UnitsEditor } from "./units-editor";
 import { BookableToggle } from "./bookable-toggle";
+import { PropertyIdentity } from "./property-identity";
 import { getBlockedDatesForProperty } from "@/lib/data/unit-blocked-dates";
 import { getRatesForProperty } from "@/lib/data/unit-rates";
 import { getCustomAmenityNames, getCustomFacilityNames } from "@/lib/data/amenities-store";
@@ -36,7 +37,7 @@ export default async function EditVillaPage({ params }: PageProps) {
 
   const propertyRow = await getDb().query.properties.findFirst({
     where: eq(schema.properties.slug, slug),
-    columns: { isBookable: true },
+    columns: { isBookable: true, code: true, internalName: true },
   });
 
   const customA = getCustomAmenityNames();
@@ -65,6 +66,15 @@ export default async function EditVillaPage({ params }: PageProps) {
           toggle state (reproduced: saving carried over the prior slug's
           `enabled` value instead of the new page's own). */}
       <BookableToggle key={slug} slug={slug} initialBookable={propertyRow?.isBookable ?? null} />
+
+      {propertyRow && (
+        <PropertyIdentity
+          key={`identity-${slug}`}
+          slug={slug}
+          initialCode={propertyRow.code}
+          initialInternalName={propertyRow.internalName}
+        />
+      )}
 
       <NewVillaForm
         destinations={getAllDestinations().map((d) => ({

@@ -100,7 +100,17 @@ async function main() {
   if (out.properties.length) {
     await db
       .insert(schema.properties)
-      .values(out.properties.map((p) => ({ ...p, importedAt: new Date() })))
+      .values(
+        // isBookable: true only takes effect for a brand-new row — the
+        // onConflictDoUpdate `set` below deliberately omits isBookable, so a
+        // re-import of an existing property never overwrites an admin's
+        // manual toggle. Without this, every newly imported property starts
+        // non-bookable (the column default) until someone remembers to flip
+        // the "Bookable in Admin Bookings" switch on its edit page — the
+        // usual reason a live property silently never shows up in the New
+        // Booking property picker.
+        out.properties.map((p) => ({ ...p, isBookable: true, importedAt: new Date() })),
+      )
       .onConflictDoUpdate({
         target: schema.properties.slug,
         set: {

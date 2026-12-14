@@ -56,6 +56,22 @@ export const properties = pgTable(
      */
     isBookable: boolean("is_bookable").notNull().default(false),
 
+    /**
+     * Short admin-assigned identifier (e.g. "OV-01") for fast lookup —
+     * searchable in the Admin Bookings property picker alongside name/city.
+     * Never shown on the public website.
+     */
+    code: text("code"),
+
+    /**
+     * Admin/host-only label. Never rendered on any public/guest-facing
+     * surface — only in admin tooling and the host's own dashboard. Lets the
+     * team keep an internal name stable even if the public listing `name`
+     * changes (or, per the plan to drop property names from the public site
+     * entirely, becomes the only name staff and hosts ever see).
+     */
+    internalName: text("internal_name"),
+
     /** Full original JSON record — lossless, for fidelity and reversibility. */
     raw: jsonb("raw").notNull(),
 
@@ -71,6 +87,7 @@ export const properties = pgTable(
     index("properties_type_idx").on(t.type),
     index("properties_status_idx").on(t.status),
     index("properties_destination_idx").on(t.destinationSlug),
+    index("properties_code_idx").on(t.code),
     index("properties_bookable_idx").on(t.isBookable),
   ],
 );

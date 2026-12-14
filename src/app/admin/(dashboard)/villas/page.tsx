@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { Plus, FileText } from "lucide-react";
+import { getDb } from "@/db/client";
 import { getVillasWithHidden } from "@/lib/data/villas";
 import { getUsers } from "@/lib/data/users";
 import { buttonVariants } from "@/components/ui/button";
-import { VillasTable, type HostInfo } from "./villas-table";
+import { VillasTable, type HostInfo, type PropertyMeta } from "./villas-table";
 import { ImportListingButton } from "./import-modal";
 import { getAllDrafts } from "@/lib/data/villa-drafts";
 
@@ -24,6 +25,19 @@ export default async function AdminVillasPage({
   for (const u of await getUsers()) {
     if (assignedIds.has(u.id)) hostsById[u.id] = { name: u.name, email: u.email };
   }
+
+  // slug → Postgres-only admin metadata (Bookable in Admin Bookings, code,
+  // internal name) for the Bookable column — surfaced here so an admin can
+  // see at a glance which live properties are missing it, the usual reason
+  // a property silently never appears in the New Booking property picker.
+  const propertyRows = await getDb().query.properties.findMany({
+    columns: { slug: true, isBookable: true, code: true, internalName: true },
+  });
+  const propertyMetaBySlug: Record<string, PropertyMeta> = {};
+  for (const p of propertyRows) {
+    propertyMetaBySlug[p.slug] = { isBookable: p.isBookable, code: p.code, internalName: p.internalName };
+  }
+
   const sp = await searchParams;
   const added = sp.added;
   const deleted = sp.deleted;
@@ -80,7 +94,7 @@ export default async function AdminVillasPage({
         </div>
       )}
 
-      <VillasTable villas={villas} hostsById={hostsById} />
+      <VillasTable villas={villas} hostsById={hostsById} propertyMetaBySlug={propertyMetaBySlug} />
 
       <p className="mt-4 text-xs text-muted-foreground">
         Deletions stick — bundled seed villas you delete are recorded in <code className="rounded bg-muted px-1 py-0.5">data/deleted-villas.json</code> so they don&apos;t reappear. Properties you add go to <code className="rounded bg-muted px-1 py-0.5">data/villas.json</code>.

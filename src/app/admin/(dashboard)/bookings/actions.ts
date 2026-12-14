@@ -439,6 +439,11 @@ export async function sendBookingConfirmationEmailAction(bookingId: string): Pro
     entityId: bookingId,
     summary: `Confirmation email sent to ${guest.email} for booking ${booking.bookingNumber}`,
   });
+  // The fallback generateInvoiceForBooking() call above may have just
+  // written invoiceNumber/invoicePdfUrl for the first time — revalidate so
+  // the detail page's "Download Invoice" link shows up without a manual
+  // refresh.
+  revalidateBookingPaths(bookingId);
   return { ok: true };
 }
 

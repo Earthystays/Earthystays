@@ -103,6 +103,9 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
     payments,
     internalNotes: booking.internalNotes,
     createdAt: booking.createdAt.toISOString(),
+
+    invoiceNumber: booking.invoiceNumber,
+    invoicePdfUrl: booking.invoicePdfUrl,
   };
 
   return <BookingDetailView booking={detail} />;

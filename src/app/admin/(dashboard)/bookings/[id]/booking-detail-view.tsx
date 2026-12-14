@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { ArrowLeft, Mail, MapPin, Phone, MessageCircle, Receipt } from "lucide-react";
+import { ArrowLeft, Mail, MapPin, Phone, MessageCircle, Receipt, Download } from "lucide-react";
 import { toast } from "sonner";
 import { updateInternalNotesAction } from "../actions";
 import { BookingStatusControl } from "./booking-status-control";
@@ -50,6 +50,11 @@ export type BookingDetail = {
   payments: BookingPaymentEntry[];
   internalNotes: string | null;
   createdAt: string;
+
+  /** Null until the booking is confirmed and an invoice has been generated
+   *  (on confirmation, or on first "Email confirmation" send). */
+  invoiceNumber: string | null;
+  invoicePdfUrl: string | null;
 };
 
 export type BookingDetailViewProps = { booking: BookingDetail };
@@ -362,6 +367,16 @@ export function BookingDetailView({ booking }: BookingDetailViewProps) {
             <Receipt className="h-3.5 w-3.5" />
             Invoice
           </Link>
+          {booking.invoicePdfUrl && (
+            <Link
+              href={booking.invoicePdfUrl}
+              target="_blank"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[hsl(38_18%_88%)] bg-white px-3 py-1.5 text-xs font-medium text-[#4A4235] transition-colors hover:bg-[hsl(38_30%_93%)]"
+            >
+              <Download className="h-3.5 w-3.5" />
+              {booking.invoiceNumber ?? "Download PDF"}
+            </Link>
+          )}
         </div>
       </div>
 

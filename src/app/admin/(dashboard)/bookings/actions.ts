@@ -193,6 +193,18 @@ export async function createAdminBookingAction(formData: FormData): Promise<void
     summary: `Booking ${result.bookingNumber} created for ${guestFullName} — ${propertySlug} ${checkIn}→${checkOut}`,
   });
 
+  // Best-effort, right after creation — a booking entered here already has
+  // the guest/pricing/payment fully filled in, so it never goes through a
+  // separate Tentative→Confirmed step in practice; waiting for that step
+  // (sendConfirmationEmailIfConfirmed, which only fires on an explicit
+  // status change) meant the email never went out. Sets
+  // confirmationEmailSentAt, so IF the booking is later moved to Confirmed
+  // via the status dropdown, that guard correctly skips a second send.
+  const sendResult = await sendBookingConfirmationEmail({ db: getDb() }, { bookingId: result.bookingId });
+  if (!sendResult.ok) {
+    console.error(`[bookings/actions] auto confirmation email failed for new booking ${result.bookingId}: ${sendResult.error}`);
+  }
+
   revalidateBookingPaths(result.bookingId);
   redirect(`/admin/bookings/${result.bookingId}?created=1`);
 }

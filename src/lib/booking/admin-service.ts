@@ -43,6 +43,7 @@ import { INTERNAL_EARTHY_USER_ID } from "../../db/internal-entity";
 import { buildCancellationSnapshot } from "../finance/cancellation-policies";
 import { FINANCE_DEFAULTS } from "../finance/config";
 import { computeAdminBookingPricing } from "./admin-pricing";
+import { generateInvoiceForBooking } from "../invoice/generate-invoice";
 import { type AuditSink, consoleAuditSink } from "./audit";
 import { formatBookingNumber } from "./booking-number";
 import { BookingError } from "./errors";
@@ -411,6 +412,28 @@ export async function updateBookingStatus(
       throw new BookingError("INVENTORY_UNAVAILABLE", "those dates were just taken by another booking");
     }
     throw err;
+  }
+}
+
+/**
+ * Generate the invoice PDF the moment a booking becomes Confirmed — a pure
+ * side effect, no email sent (that stays the admin's own explicit "Email
+ * confirmation" click). Called AFTER updateBookingStatus's own transaction
+ * commits, never inside it: generateInvoiceForBooking opens its own
+ * transaction, and Postgres doesn't support nesting one inside another on
+ * the same logical operation. Best-effort — a failure here must not undo
+ * the status change that already succeeded; the "Email confirmation" action
+ * has its own fallback that generates on demand if this never ran.
+ */
+export async function generateInvoiceIfConfirmed(
+  deps: AdminBookingDeps,
+  input: { bookingId: string; status: string },
+): Promise<void> {
+  if (input.status !== "CONFIRMED") return;
+  try {
+    await generateInvoiceForBooking(deps.db, input.bookingId, deps.now?.() ?? new Date());
+  } catch (err) {
+    console.error(`[admin-service] invoice generation failed for booking ${input.bookingId}`, err);
   }
 }
 

@@ -180,6 +180,14 @@ export const bookings = pgTable(
      *  duplicated — see src/lib/booking/admin-pricing.ts. */
     pricePerNightPaise: bigint("price_per_night_paise", { mode: "number" }),
 
+    /** One PDF invoice per booking, generated once (on → CONFIRMED) and
+     *  reused on every resend — never regenerated per send. Nullable: unset
+     *  until generation; also permanently null for bookings that predate
+     *  this feature (no retroactive backfill). See src/lib/invoice/. */
+    invoiceNumber: text("invoice_number"),
+    invoicePdfUrl: text("invoice_pdf_url"),
+    invoiceGeneratedAt: timestamp("invoice_generated_at", { withTimezone: true }),
+
     bookingSource: bookingSource("booking_source"),
     /** Staff-only: never exposed on any guest-facing route. */
     internalNotes: text("internal_notes"),
@@ -189,6 +197,9 @@ export const bookings = pgTable(
   },
   (t) => [
     uniqueIndex("bookings_number_uq").on(t.bookingNumber),
+    // Postgres unique indexes treat NULL as distinct from every other NULL,
+    // so this allows unlimited not-yet-invoiced bookings alongside it.
+    uniqueIndex("bookings_invoice_number_uq").on(t.invoiceNumber),
     index("bookings_guest_idx").on(t.guestId),
     index("bookings_host_idx").on(t.hostId),
     index("bookings_property_idx").on(t.propertyId),

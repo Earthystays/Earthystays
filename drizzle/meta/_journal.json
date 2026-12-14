@@ -57,6 +57,13 @@
       "when": 1797300000000,
       "tag": "0007_admin_booking_price_per_night",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797400000000,
+      "tag": "0008_booking_invoice",
+      "breakpoints": true
     }
   ]
 }

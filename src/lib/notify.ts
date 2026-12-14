@@ -1,6 +1,7 @@
 import { findUserById } from "@/lib/data/users";
 import type { Villa } from "@/lib/types";
 import type { StoredInquiry } from "@/app/api/inquiries/route";
+import { renderBookingConfirmationEmailHtml } from "@/emails/booking-confirmation";
 
 /**
  * Outbound notifications (email via Resend), all fire-and-forget and
@@ -35,7 +36,18 @@ export type SendEmailResult = { ok: boolean; error?: string };
  *  API-level rejection was silently reported as a success. Existing callers
  *  fire-and-forget this and don't need the result, but callers that report
  *  back to an admin (e.g. a "send confirmation" button) do. */
-export async function sendEmail(to: string, subject: string, lines: string[]): Promise<SendEmailResult> {
+export type EmailAttachment = {
+  filename: string;
+  /** Base64-encoded file content — Resend's own attachment format. */
+  content: string;
+};
+
+export async function sendEmail(
+  to: string,
+  subject: string,
+  lines: string[],
+  options?: { html?: string; attachments?: EmailAttachment[] },
+): Promise<SendEmailResult> {
   if (!process.env.RESEND_API_KEY) return { ok: false, error: "RESEND_API_KEY is not configured on this server" };
   if (!to) return { ok: false, error: "no recipient address" };
   try {
@@ -50,6 +62,8 @@ export async function sendEmail(to: string, subject: string, lines: string[]): P
         to,
         subject,
         text: lines.join("\n"),
+        ...(options?.html ? { html: options.html } : {}),
+        ...(options?.attachments?.length ? { attachments: options.attachments } : {}),
       }),
     });
     if (!res.ok) {
@@ -186,10 +200,10 @@ export async function notifyHostOfListingReview(
  * than a Drizzle row so this module stays independent of which booking
  * backend fetched them.
  *
- * Includes the invoice breakdown inline (plain text, by request — simpler
- * than generating a PDF or a guest-facing invoice page) and, when present,
- * the property's house rules + confirmationEmailNote (set once per
- * property on the villa edit page, reused for every booking there).
+ * Sends BOTH a branded HTML body (src/emails/booking-confirmation.tsx) and
+ * a plain-text fallback built from the same data — Resend delivers
+ * multipart, and clients that can't render HTML fall back to the text
+ * version automatically. The invoice PDF, when available, is attached.
  */
 export async function notifyGuestOfBookingConfirmation(input: {
   to: string;
@@ -197,8 +211,10 @@ export async function notifyGuestOfBookingConfirmation(input: {
   bookingNumber: string;
   propertyName: string;
   propertyPlace?: string | null;
+  heroImageUrl?: string | null;
   checkIn: string;
   checkOut: string;
+  nights: number;
   accommodationAmountRupees: number;
   discountRupees: number;
   additionalChargesRupees: number;
@@ -212,6 +228,9 @@ export async function notifyGuestOfBookingConfirmation(input: {
   securityDepositRupees: number;
   houseRules?: string[];
   confirmationEmailNote?: string | null;
+  /** Base64 PDF content, when the invoice has already been generated. */
+  invoicePdfBase64?: string | null;
+  invoiceNumber?: string | null;
 }): Promise<SendEmailResult> {
   const firstName = input.guestName.trim().split(" ")[0] || "there";
   const inr = (rupees: number) => `₹${Math.round(rupees).toLocaleString("en-IN")}`;
@@ -247,22 +266,57 @@ export async function notifyGuestOfBookingConfirmation(input: {
     ? ["", input.confirmationEmailNote.trim()]
     : [];
 
-  return sendEmail(input.to, `Booking confirmed — ${input.propertyName} (${input.bookingNumber})`, [
-    `Hi ${firstName},`,
-    "",
-    `Your booking at ${input.propertyName}${place} is confirmed.`,
-    "",
-    `Booking number: ${input.bookingNumber}`,
-    `Check-in: ${input.checkIn}`,
-    `Check-out: ${input.checkOut}`,
-    "",
-    ...invoiceLines,
-    ...houseRulesLines,
-    ...noteLines,
-    "",
-    "We look forward to hosting you. Reply to this email if you have any questions before your stay.",
-    "— Earthy Stays",
-  ]);
+  const html = renderBookingConfirmationEmailHtml({
+    guestFirstName: firstName,
+    propertyName: input.propertyName,
+    propertyPlace: input.propertyPlace ?? null,
+    heroImageUrl: input.heroImageUrl ?? null,
+    checkIn: input.checkIn,
+    checkOut: input.checkOut,
+    nights: input.nights,
+    bookingNumber: input.bookingNumber,
+    accommodationAmountRupees: input.accommodationAmountRupees,
+    discountRupees: input.discountRupees,
+    additionalChargesRupees: input.additionalChargesRupees,
+    gstRateBps: input.gstRateBps,
+    taxableAmountRupees: input.taxableAmountRupees,
+    gstAmountRupees: input.gstAmountRupees,
+    finalAmountRupees: input.finalAmountRupees,
+    paidRupees: input.paidRupees,
+    balanceDueRupees: input.balanceDueRupees,
+    securityDepositRupees: input.securityDepositRupees,
+    houseRules,
+    confirmationEmailNote: input.confirmationEmailNote?.trim() || null,
+    invoiceAttached: !!input.invoicePdfBase64,
+    logoUrl: `${appOrigin()}/brand/logo-email.png`,
+    siteUrl: "https://earthystays.com",
+  });
+
+  const attachments: EmailAttachment[] = input.invoicePdfBase64
+    ? [{ filename: `Invoice-${(input.invoiceNumber ?? input.bookingNumber).replace(/[^a-zA-Z0-9]+/g, "-")}.pdf`, content: input.invoicePdfBase64 }]
+    : [];
+
+  return sendEmail(
+    input.to,
+    `Booking confirmed — ${input.propertyName} (${input.bookingNumber})`,
+    [
+      `Hi ${firstName},`,
+      "",
+      `Your booking at ${input.propertyName}${place} is confirmed.`,
+      "",
+      `Booking number: ${input.bookingNumber}`,
+      `Check-in: ${input.checkIn}`,
+      `Check-out: ${input.checkOut}`,
+      "",
+      ...invoiceLines,
+      ...houseRulesLines,
+      ...noteLines,
+      "",
+      "We look forward to hosting you. Reply to this email if you have any questions before your stay.",
+      "— Earthy Stays",
+    ],
+    { html, attachments },
+  );
 }
 
 /** Admin handed an existing listing to a host → welcome them aboard. */

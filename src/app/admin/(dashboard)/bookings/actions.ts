@@ -34,12 +34,16 @@
  */
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { promises as fs } from "node:fs";
+import path from "node:path";
 import { eq } from "drizzle-orm";
 import { requireAdmin } from "@/lib/admin-auth";
 import { logAdminAction } from "@/lib/admin-audit";
 import { notifyGuestOfBookingConfirmation } from "@/lib/notify";
 import { getVillaBySlug } from "@/lib/data/villas";
 import type { TaxSnapshot } from "@/lib/finance/tax";
+import { generateInvoiceForBooking } from "@/lib/invoice/generate-invoice";
+import { nightsBetween } from "@/lib/booking/overlap";
 import { getDb } from "@/db/client";
 import { ADMIN_SYSTEM_USER_ID } from "@/db/admin-entity";
 import { rupeesToPaise } from "@/db/schema";
@@ -50,6 +54,7 @@ import {
   cancelBooking,
   extendHold,
   updateBookingStatus,
+  generateInvoiceIfConfirmed,
   recordBookingPayment,
   updateInternalNotes,
 } from "@/lib/booking/admin-service";
@@ -279,11 +284,17 @@ export async function extendHoldAction(formData: FormData): Promise<void> {
  */
 export async function updateBookingStatusAction(bookingId: string, status: BookingStatus): Promise<ActionResult> {
   await requireAdmin();
+  const db = getDb();
   try {
-    await updateBookingStatus({ db: getDb() }, { bookingId, status, actorAdminId: ADMIN_SYSTEM_USER_ID });
+    await updateBookingStatus({ db }, { bookingId, status, actorAdminId: ADMIN_SYSTEM_USER_ID });
   } catch (err) {
     return { ok: false, error: bookingErrorMessage(err) };
   }
+
+  // Best-effort, after the status change has already committed — see
+  // generateInvoiceIfConfirmed's own doc comment for why this can't live
+  // inside updateBookingStatus's transaction.
+  await generateInvoiceIfConfirmed({ db }, { bookingId, status });
 
   await logAdminAction({
     action: "booking.status_changed",
@@ -372,6 +383,25 @@ export async function sendBookingConfirmationEmailAction(bookingId: string): Pro
   // model the public property page reads), not Postgres `properties` —
   // reused here, never duplicated into a separate booking-system copy.
   const villa = booking.propertyId ? getVillaBySlug(booking.propertyId) : undefined;
+  const nights = booking.checkIn && booking.checkOut ? nightsBetween(booking.checkIn, booking.checkOut) : 0;
+
+  // Fallback generation: normally already done when the booking was
+  // Confirmed (generateInvoiceIfConfirmed), but this covers bookings
+  // confirmed before this feature shipped, or a prior generation attempt
+  // that failed. Idempotent — never regenerates or re-numbers if one
+  // already exists.
+  let invoiceNumber: string | null = null;
+  let invoicePdfBase64: string | null = null;
+  try {
+    const invoice = await generateInvoiceForBooking(db, booking.id);
+    invoiceNumber = invoice.invoiceNumber;
+    const pdfPath = path.join(process.cwd(), "public", invoice.pdfUrl.replace(/^\//, ""));
+    invoicePdfBase64 = (await fs.readFile(pdfPath)).toString("base64");
+  } catch (err) {
+    // Don't block the email over a PDF failure — send without the
+    // attachment rather than not at all, and log for follow-up.
+    console.error(`[bookings/actions] invoice generation/read failed for booking ${booking.id}`, err);
+  }
 
   const result = await notifyGuestOfBookingConfirmation({
     to: guest.email,
@@ -379,8 +409,10 @@ export async function sendBookingConfirmationEmailAction(bookingId: string): Pro
     bookingNumber: booking.bookingNumber,
     propertyName: property?.name ?? booking.propertyId ?? "your stay",
     propertyPlace: property ? [property.city, property.state].filter(Boolean).join(", ") || null : null,
+    heroImageUrl: villa?.images?.[0]?.src ?? null,
     checkIn: booking.checkIn ?? "",
     checkOut: booking.checkOut ?? "",
+    nights,
     accommodationAmountRupees: booking.guestPricePaise / 100,
     discountRupees: booking.discountPaise / 100,
     additionalChargesRupees: booking.additionalChargesPaise / 100,
@@ -393,6 +425,8 @@ export async function sendBookingConfirmationEmailAction(bookingId: string): Pro
     securityDepositRupees: booking.securityDepositPaise / 100,
     houseRules: villa?.houseRules,
     confirmationEmailNote: villa?.confirmationEmailNote,
+    invoicePdfBase64,
+    invoiceNumber,
   });
 
   if (!result.ok) {

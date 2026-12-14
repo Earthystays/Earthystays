@@ -32,6 +32,7 @@ const VillaSchema = z.object({
   facilities: z.array(z.string()).default([]),
   highlights: z.array(z.string()).default([]),
   houseRules: z.array(z.string()).default([]),
+  confirmationEmailNote: z.string().optional(),
   images: z
     .array(
       z.object({
@@ -218,6 +219,7 @@ export type AddVillaValues = {
   customFacilities: string;
   highlights: string;
   houseRules: string;
+  confirmationEmailNote: string;
   locationNote: string;
   state: string;
   city: string;
@@ -278,6 +280,7 @@ export async function addVilla(
     facilities: Array.from(new Set([...presetFacilities, ...customFacilities])),
     highlights: parseLines(form.get("highlights") as string),
     houseRules: parseLines(form.get("houseRules") as string),
+    confirmationEmailNote: String(form.get("confirmationEmailNote") ?? "").trim() || undefined,
     images: parseImagesJson(form.get("imagesJson") as string),
     locationNote: String(form.get("locationNote") ?? "").trim(),
     state: String(form.get("state") ?? "").trim() || undefined,
@@ -319,6 +322,7 @@ export async function addVilla(
     customFacilities: String(form.get("customFacilities") ?? ""),
     highlights: String(form.get("highlights") ?? ""),
     houseRules: String(form.get("houseRules") ?? ""),
+    confirmationEmailNote: String(form.get("confirmationEmailNote") ?? ""),
     locationNote: raw.locationNote,
     state: raw.state ?? "",
     city: raw.city ?? "",
@@ -378,6 +382,7 @@ export async function addVilla(
     facilities: d.facilities.length > 0 ? d.facilities : undefined,
     highlights: d.highlights,
     houseRules: d.houseRules,
+    confirmationEmailNote: d.confirmationEmailNote,
     images: d.images,
     locationNote: d.locationNote,
     state: d.state,

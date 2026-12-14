@@ -1003,6 +1003,18 @@ export function NewVillaForm({
               defaultValue={v?.houseRules ?? ""}
             />
           </Field>
+          <Field
+            name="confirmationEmailNote"
+            label="Confirmation email message"
+            hint="Optional. Included in the booking confirmation email guests receive for this property — house rules above are added automatically, this is for anything extra (arrival instructions, parking, wifi, etc). Never shown on the public listing page."
+          >
+            <Textarea
+              name="confirmationEmailNote"
+              rows={3}
+              placeholder={"Gate code: 4821. Parking available on-site.\nWifi password is on the fridge."}
+              defaultValue={v?.confirmationEmailNote ?? ""}
+            />
+          </Field>
         </Section>
 
         <Section title="Meals" hint="Tell guests whether food is included with the stay.">

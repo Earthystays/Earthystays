@@ -47,6 +47,7 @@ const EMPTY: AddVillaValues = {
   customFacilities: "",
   highlights: "",
   houseRules: "",
+  confirmationEmailNote: "",
   locationNote: "",
   state: "",
   city: "",

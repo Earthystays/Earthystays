@@ -162,6 +162,11 @@ export type Villa = {
   highlights: string[];
   images: Image[];
   houseRules: string[];
+  /** Optional extra note appended to the booking confirmation email for
+   *  this property (e.g. arrival instructions, parking info). House rules
+   *  above are included in that email automatically — this is for anything
+   *  beyond them. Never shown on the public property page. */
+  confirmationEmailNote?: string;
   locationNote: string;
   state?: string;
   city?: string;

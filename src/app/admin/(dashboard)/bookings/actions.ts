@@ -38,6 +38,8 @@ import { eq } from "drizzle-orm";
 import { requireAdmin } from "@/lib/admin-auth";
 import { logAdminAction } from "@/lib/admin-audit";
 import { notifyGuestOfBookingConfirmation } from "@/lib/notify";
+import { getVillaBySlug } from "@/lib/data/villas";
+import type { TaxSnapshot } from "@/lib/finance/tax";
 import { getDb } from "@/db/client";
 import { ADMIN_SYSTEM_USER_ID } from "@/db/admin-entity";
 import { rupeesToPaise } from "@/db/schema";
@@ -364,6 +366,12 @@ export async function sendBookingConfirmationEmailAction(bookingId: string): Pro
 
   const finalAmountPaise = booking.finalBookingAmountPaise ?? booking.guestTotalPaise;
   const paidSoFarPaise = paymentRows.reduce((sum, p) => sum + p.amountPaise, 0);
+  const gstRateBps = booking.gstRateBps ?? 0;
+  const taxSnapshot = gstRateBps > 0 ? (booking.taxSnapshot as TaxSnapshot) : null;
+  // House rules / confirmation note are legacy-JSON villa content (same
+  // model the public property page reads), not Postgres `properties` —
+  // reused here, never duplicated into a separate booking-system copy.
+  const villa = booking.propertyId ? getVillaBySlug(booking.propertyId) : undefined;
 
   const result = await notifyGuestOfBookingConfirmation({
     to: guest.email,
@@ -373,8 +381,18 @@ export async function sendBookingConfirmationEmailAction(bookingId: string): Pro
     propertyPlace: property ? [property.city, property.state].filter(Boolean).join(", ") || null : null,
     checkIn: booking.checkIn ?? "",
     checkOut: booking.checkOut ?? "",
+    accommodationAmountRupees: booking.guestPricePaise / 100,
+    discountRupees: booking.discountPaise / 100,
+    additionalChargesRupees: booking.additionalChargesPaise / 100,
+    taxableAmountRupees: taxSnapshot ? taxSnapshot.taxableAmountPaise / 100 : null,
+    gstRateBps,
+    gstAmountRupees: taxSnapshot ? taxSnapshot.gstPaise / 100 : null,
     finalAmountRupees: finalAmountPaise / 100,
+    paidRupees: paidSoFarPaise / 100,
     balanceDueRupees: (finalAmountPaise - paidSoFarPaise) / 100,
+    securityDepositRupees: booking.securityDepositPaise / 100,
+    houseRules: villa?.houseRules,
+    confirmationEmailNote: villa?.confirmationEmailNote,
   });
 
   if (!result.ok) {

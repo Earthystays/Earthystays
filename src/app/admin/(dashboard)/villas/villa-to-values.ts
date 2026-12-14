@@ -44,6 +44,7 @@ export function villaToFormValues(
     customFacilities: facilitiesCustom.join(", "),
     highlights: villa.highlights.join("\n"),
     houseRules: villa.houseRules.join("\n"),
+    confirmationEmailNote: villa.confirmationEmailNote ?? "",
     locationNote: villa.locationNote,
     state: villa.state ?? "",
     city: villa.city ?? "",

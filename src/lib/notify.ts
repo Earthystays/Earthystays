@@ -185,6 +185,11 @@ export async function notifyHostOfListingReview(
  * admin decides when the guest should be told. Takes plain fields rather
  * than a Drizzle row so this module stays independent of which booking
  * backend fetched them.
+ *
+ * Includes the invoice breakdown inline (plain text, by request — simpler
+ * than generating a PDF or a guest-facing invoice page) and, when present,
+ * the property's house rules + confirmationEmailNote (set once per
+ * property on the villa edit page, reused for every booking there).
  */
 export async function notifyGuestOfBookingConfirmation(input: {
   to: string;
@@ -194,12 +199,53 @@ export async function notifyGuestOfBookingConfirmation(input: {
   propertyPlace?: string | null;
   checkIn: string;
   checkOut: string;
+  accommodationAmountRupees: number;
+  discountRupees: number;
+  additionalChargesRupees: number;
+  /** Null when GST wasn't applied to this booking. */
+  taxableAmountRupees: number | null;
+  gstRateBps: number;
+  gstAmountRupees: number | null;
   finalAmountRupees: number;
+  paidRupees: number;
   balanceDueRupees: number;
+  securityDepositRupees: number;
+  houseRules?: string[];
+  confirmationEmailNote?: string | null;
 }): Promise<SendEmailResult> {
   const firstName = input.guestName.trim().split(" ")[0] || "there";
   const inr = (rupees: number) => `₹${Math.round(rupees).toLocaleString("en-IN")}`;
   const place = input.propertyPlace ? `, ${input.propertyPlace}` : "";
+  const hasGst = input.gstRateBps > 0 && input.taxableAmountRupees != null && input.gstAmountRupees != null;
+  const gstPercent = (input.gstRateBps / 100).toFixed(2).replace(/\.00$/, "");
+
+  const invoiceLines = [
+    "Invoice",
+    "-------",
+    `Accommodation: ${inr(input.accommodationAmountRupees)}`,
+    ...(input.discountRupees > 0 ? [`Discount: -${inr(input.discountRupees)}`] : []),
+    ...(input.additionalChargesRupees > 0 ? [`Additional charges: ${inr(input.additionalChargesRupees)}`] : []),
+    ...(hasGst
+      ? [`Taxable amount: ${inr(input.taxableAmountRupees!)}`, `GST (${gstPercent}%): ${inr(input.gstAmountRupees!)}`]
+      : []),
+    `Final amount: ${inr(input.finalAmountRupees)}`,
+    `Paid so far: ${inr(input.paidRupees)}`,
+    input.balanceDueRupees > 0
+      ? `Balance due before/at check-in: ${inr(input.balanceDueRupees)}`
+      : "Balance: fully paid.",
+    ...(input.securityDepositRupees > 0
+      ? [`Refundable security deposit (collected separately): ${inr(input.securityDepositRupees)}`]
+      : []),
+  ];
+
+  const houseRules = (input.houseRules ?? []).filter((r) => r.trim());
+  const houseRulesLines = houseRules.length
+    ? ["", "House rules", "-----------", ...houseRules.map((r) => `- ${r}`)]
+    : [];
+
+  const noteLines = input.confirmationEmailNote?.trim()
+    ? ["", input.confirmationEmailNote.trim()]
+    : [];
 
   return sendEmail(input.to, `Booking confirmed — ${input.propertyName} (${input.bookingNumber})`, [
     `Hi ${firstName},`,
@@ -209,10 +255,10 @@ export async function notifyGuestOfBookingConfirmation(input: {
     `Booking number: ${input.bookingNumber}`,
     `Check-in: ${input.checkIn}`,
     `Check-out: ${input.checkOut}`,
-    `Total amount: ${inr(input.finalAmountRupees)}`,
-    input.balanceDueRupees > 0
-      ? `Balance due before/at check-in: ${inr(input.balanceDueRupees)}`
-      : "Balance: fully paid.",
+    "",
+    ...invoiceLines,
+    ...houseRulesLines,
+    ...noteLines,
     "",
     "We look forward to hosting you. Reply to this email if you have any questions before your stay.",
     "— Earthy Stays",

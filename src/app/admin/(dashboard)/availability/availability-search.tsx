@@ -42,6 +42,12 @@ function listingHref(url: string, stay: SearchedStay | null): string {
       // Public Elivaas page: pass the stay, and drop any saved offer code so Elivaas
       // picks the best offer for this stay length (a stale bankOffer shows a higher price).
       u.searchParams.delete("bankOffer");
+      // Elivaas can remember an old offer in the browser, so name the best Visa offer
+      // for this stay length: stay 3+ nights pay for 2, or 50% off the 2nd night of 2.
+      const nightCount = Math.round((Date.parse(stay.checkOut) - Date.parse(stay.checkIn)) / 86400000);
+      if (nightCount >= 3) u.searchParams.set("bankOffer", "VISA2PLUS1");
+      else if (nightCount === 2) u.searchParams.set("bankOffer", "VISASECOND50");
+      u.searchParams.set("applyAutoBankOffer", "true");
       u.searchParams.set("checkin", stay.checkIn);
       u.searchParams.set("checkout", stay.checkOut);
       u.searchParams.set("adults", String(Math.max(1, stay.adults)));

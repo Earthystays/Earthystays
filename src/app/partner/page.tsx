@@ -19,7 +19,7 @@ export default function PartnerPage() {
   return (
     <div>
       {/* HERO with form on the right */}
-      <section className="relative">
+      <section className="relative isolate">
         <div className="absolute inset-0 -z-10">
           <Image
             src={HERO_IMAGE.src}

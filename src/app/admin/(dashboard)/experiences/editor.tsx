@@ -16,6 +16,7 @@ import {
   GripVertical,
 } from "lucide-react";
 import { toast } from "sonner";
+import { ImportExperienceButton } from "./import-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -80,10 +81,13 @@ export function ExperiencesAdmin({
           {experiences.length}{" "}
           {experiences.length === 1 ? "experience" : "experiences"}
         </p>
-        <Button onClick={() => setAdding(true)} className="rounded-full">
-          <Plus className="mr-1.5 h-4 w-4" />
-          New experience
-        </Button>
+        <div className="flex items-center gap-2">
+          <ImportExperienceButton />
+          <Button onClick={() => setAdding(true)} className="rounded-full">
+            <Plus className="mr-1.5 h-4 w-4" />
+            New experience
+          </Button>
+        </div>
       </div>
 
       <div className="mt-6 overflow-hidden rounded-2xl border border-border/60">

@@ -29,6 +29,8 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "cdn.sanity.io" },
       // Google reviewer avatars (Places API review import)
       { protocol: "https", hostname: "lh3.googleusercontent.com" },
+      // Airbnb experience photos (interim until downloaded to /uploads)
+      { protocol: "https", hostname: "a0.muscache.com" },
     ],
   },
 };

@@ -38,6 +38,16 @@ function listingHref(url: string, stay: SearchedStay | null): string {
   if (!stay) return url;
   try {
     const u = new URL(url);
+    if (u.hostname === "www.elivaas.com" || u.hostname === "elivaas.com") {
+      // Public Elivaas page: pass the stay, and drop any saved offer code so Elivaas
+      // picks the best offer for this stay length (a stale bankOffer shows a higher price).
+      u.searchParams.delete("bankOffer");
+      u.searchParams.set("checkin", stay.checkIn);
+      u.searchParams.set("checkout", stay.checkOut);
+      u.searchParams.set("adults", String(Math.max(1, stay.adults)));
+      u.searchParams.set("children", String(stay.children));
+      return u.toString();
+    }
     if (!/(^|\.)airbnb\./.test(u.hostname)) return url;
     u.searchParams.set("check_in", stay.checkIn);
     u.searchParams.set("check_out", stay.checkOut);
@@ -298,7 +308,9 @@ export function AvailabilitySearch({ propertyTypes }: { propertyTypes: string[] 
                     )}
                     {r.totalPrice != null ? `₹${r.totalPrice.toLocaleString()}` : "—"}
                     {r.originalTotalPrice != null && (
-                      <span className="block text-xs font-normal text-[#5D7050]">after Airbnb offer</span>
+                      <span className="block text-xs font-normal text-[#5D7050]">
+                        {r.source === "live-price" ? "with Visa offer (struck-through = no card offer)" : "after Airbnb offer"}
+                      </span>
                     )}
                   </td>
                   <td className="px-4 py-3 text-muted-foreground text-xs" title={r.note || undefined}>

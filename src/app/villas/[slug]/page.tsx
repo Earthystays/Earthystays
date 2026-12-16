@@ -653,8 +653,15 @@ export async function PropertyDetail({ slug }: { slug: string }) {
                 {formatNight(displayPrice)}
               </p>
               <p className="mt-2 text-xs text-muted-foreground">
-                Final pricing depends on dates & group size.
+                Indicative rate for standard dates.
               </p>
+              <div className="mt-3 rounded-lg bg-beige/40 px-3 py-2.5">
+                <p className="text-[11px] leading-relaxed text-foreground/70">
+                  Planning a Christmas or New Year stay? Special seasonal rates and
+                  minimum-stay requirements apply. Select your dates for the latest
+                  pricing.
+                </p>
+              </div>
             </div>
             <div className="px-6 pb-6 pt-5">
               <InquiryForm

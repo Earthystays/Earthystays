@@ -177,6 +177,9 @@ export function MobileInquireBar({
           </div>
 
           <div className="h-[calc(85dvh-10.5rem)] overflow-y-auto px-5 py-5 pb-6 overscroll-contain">
+            <p className="mb-4 text-sm font-bold text-foreground/80">
+              Prices vary depending on your travel dates
+            </p>
             <InquiryForm villaSlug={villaSlug} villaName={villaName} unitLabel={unitLabel} />
           </div>
           <div className="sticky bottom-0 border-t border-border/60 bg-background px-5 py-3">

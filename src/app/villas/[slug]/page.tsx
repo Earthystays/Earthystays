@@ -652,7 +652,7 @@ export async function PropertyDetail({ slug }: { slug: string }) {
               <p className="mt-1 font-numeric text-[34px] font-bold leading-none tabular-nums text-foreground">
                 {formatNight(displayPrice)}
               </p>
-              <p className="mt-2 text-xs text-muted-foreground">
+              <p className="mt-2 text-xs font-bold text-foreground/80">
                 Prices vary depending on your travel dates
               </p>
             </div>

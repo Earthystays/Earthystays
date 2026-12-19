@@ -1,4 +1,4 @@
-import { ExternalLink, Star } from "lucide-react";
+import { Star } from "lucide-react";
 import type { Villa } from "@/lib/types";
 
 const PLATFORM_DOMAINS: Record<string, string> = {
@@ -57,7 +57,7 @@ export function ExternalReviews({ villa }: { villa: Villa }) {
         <div>
           <h3 className="font-display text-xl font-bold tracking-tight text-foreground">Also reviewed on</h3>
           <p className="mt-1 text-xs text-muted-foreground">
-            This villa is also listed on the platforms below — read more reviews there.
+            This villa is independently rated on the platforms below.
           </p>
         </div>
         {weightedAvg && (
@@ -75,39 +75,32 @@ export function ExternalReviews({ villa }: { villa: Villa }) {
 
       <ul className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {listings.map((listing, i) => (
-          <li key={i}>
-            <a
-              href={listing.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex h-full flex-col gap-2 rounded-xl border border-border/60 bg-background p-4 transition-all hover:border-foreground/40 hover:shadow-sm"
-            >
-              <div className="flex items-center justify-between">
-                <span className={`text-sm font-semibold ${platformColor(listing.platform)}`}>
-                  {listing.platform}
+          <li
+            key={i}
+            className="flex h-full flex-col gap-2 rounded-xl border border-border/60 bg-background p-4"
+          >
+            <span className={`text-sm font-semibold ${platformColor(listing.platform)}`}>
+              {listing.platform}
+            </span>
+            {typeof listing.rating === "number" ? (
+              <div className="flex items-center gap-1 text-xs text-foreground">
+                <Star className="h-3.5 w-3.5 fill-terracotta text-terracotta" />
+                <span className="font-numeric font-semibold tabular-nums">
+                  {listing.rating.toFixed(1)}
                 </span>
-                <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" />
-              </div>
-              {typeof listing.rating === "number" ? (
-                <div className="flex items-center gap-1 text-xs text-foreground">
-                  <Star className="h-3.5 w-3.5 fill-terracotta text-terracotta" />
-                  <span className="font-numeric font-semibold tabular-nums">
-                    {listing.rating.toFixed(1)}
+                {listing.reviewCount !== undefined && (
+                  <span className="text-muted-foreground">
+                    · {listing.reviewCount.toLocaleString("en-IN")} reviews
                   </span>
-                  {listing.reviewCount !== undefined && (
-                    <span className="text-muted-foreground">
-                      · {listing.reviewCount.toLocaleString("en-IN")} reviews
-                    </span>
-                  )}
-                </div>
-              ) : (
-                <p className="text-xs text-muted-foreground">View listing →</p>
-              )}
-              <p className="mt-auto truncate text-[11px] text-muted-foreground">
-                {PLATFORM_DOMAINS[listing.platform] ??
-                  new URL(listing.url).hostname.replace(/^www\./, "")}
-              </p>
-            </a>
+                )}
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">Also listed here</p>
+            )}
+            <p className="mt-auto truncate text-[11px] text-muted-foreground">
+              {PLATFORM_DOMAINS[listing.platform] ??
+                new URL(listing.url).hostname.replace(/^www\./, "")}
+            </p>
           </li>
         ))}
       </ul>

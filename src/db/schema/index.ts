@@ -44,5 +44,8 @@ export * from "./hold-extensions";
 // gateway-oriented `payments` table above).
 export * from "./booking-payments";
 
+// Guest Review Automation (Phase 1) — post-checkout review-request tracking.
+export * from "./review-requests";
+
 // Re-export the money/rate helpers so callers can `import { money } from "@/db/schema"`.
 export * from "./_shared";

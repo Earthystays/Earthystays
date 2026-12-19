@@ -2,6 +2,7 @@ import { findUserById } from "@/lib/data/users";
 import type { Villa } from "@/lib/types";
 import type { StoredInquiry } from "@/app/api/inquiries/route";
 import { renderBookingConfirmationEmailHtml } from "@/emails/booking-confirmation";
+import { renderReviewRequestEmailHtml, renderReviewReminderEmailHtml } from "@/emails/review-request";
 
 /**
  * Outbound notifications (email via Resend), all fire-and-forget and
@@ -340,4 +341,75 @@ export async function notifyHostOfListingAccess(
     "",
     "Sign in with this email address to get started.",
   ]);
+}
+
+/** Shared input for both review-request emails below. */
+type ReviewRequestEmailInput = {
+  to: string;
+  guestName: string;
+  propertyName: string;
+  propertyPlace?: string | null;
+  heroImageUrl?: string | null;
+  reviewUrl: string;
+};
+
+/** Review-request automation (Phase 1) — the first post-checkout ask. */
+export async function notifyGuestOfReviewRequest(input: ReviewRequestEmailInput): Promise<SendEmailResult> {
+  const firstName = input.guestName.trim().split(" ")[0] || "there";
+  const heroImageUrl = input.heroImageUrl ? new URL(input.heroImageUrl, appOrigin()).toString() : null;
+  const html = renderReviewRequestEmailHtml({
+    guestFirstName: firstName,
+    propertyName: input.propertyName,
+    propertyPlace: input.propertyPlace ?? null,
+    heroImageUrl,
+    reviewUrl: input.reviewUrl,
+    logoUrl: `${appOrigin()}/brand/logo-email.png`,
+    siteUrl: "https://earthystays.com",
+  });
+  return sendEmail(
+    input.to,
+    `How was ${input.propertyName}? Share your review`,
+    [
+      `Hi ${firstName},`,
+      "",
+      `Thank you for staying at ${input.propertyName}. We'd love to hear how it went — it takes under two minutes.`,
+      "",
+      `Write your review: ${input.reviewUrl}`,
+      "",
+      "This link is personal to your stay and stays valid for 30 days.",
+      "— Earthy Stays",
+    ],
+    { html },
+  );
+}
+
+/** Review-request automation (Phase 1) — the 48h reminder, only ever sent
+ *  while the booking still has no submitted review. */
+export async function notifyGuestOfReviewReminder(input: ReviewRequestEmailInput): Promise<SendEmailResult> {
+  const firstName = input.guestName.trim().split(" ")[0] || "there";
+  const heroImageUrl = input.heroImageUrl ? new URL(input.heroImageUrl, appOrigin()).toString() : null;
+  const html = renderReviewReminderEmailHtml({
+    guestFirstName: firstName,
+    propertyName: input.propertyName,
+    propertyPlace: input.propertyPlace ?? null,
+    heroImageUrl,
+    reviewUrl: input.reviewUrl,
+    logoUrl: `${appOrigin()}/brand/logo-email.png`,
+    siteUrl: "https://earthystays.com",
+  });
+  return sendEmail(
+    input.to,
+    `Still thinking it over? — ${input.propertyName}`,
+    [
+      `Hi ${firstName},`,
+      "",
+      `Just a quick reminder — we'd still love to hear about your stay at ${input.propertyName}.`,
+      "",
+      `Write your review: ${input.reviewUrl}`,
+      "",
+      "Already left a review? You can ignore this — thank you!",
+      "— Earthy Stays",
+    ],
+    { html },
+  );
 }

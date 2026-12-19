@@ -48,6 +48,15 @@ export const users = pgTable(
     state: text("state"),
     country: text("country"),
 
+    /**
+     * Review-request automation (Phase 1). Explicit, admin-recorded consent
+     * to receive WhatsApp messages — defaults to false (opt-out) since there
+     * is no guest-facing consent-collection flow yet; WhatsApp sends for
+     * this guest are skipped entirely until an admin sets this true. Email
+     * never depends on this flag. See src/lib/reviews/request-service.ts.
+     */
+    whatsappOptIn: boolean("whatsapp_opt_in").notNull().default(false),
+
     /** Existing password hash from the JSON store (auth is untouched here). */
     passwordHash: text("password_hash"),
 

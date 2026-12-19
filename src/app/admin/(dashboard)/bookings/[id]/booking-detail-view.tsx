@@ -9,6 +9,7 @@ import { BookingStatusControl } from "./booking-status-control";
 import { CancelBookingButton } from "./cancel-booking-button";
 import { PaymentLedger, type BookingPaymentEntry } from "./payment-ledger";
 import { SendConfirmationButton } from "./send-confirmation-button";
+import { ReviewRequestCard, type ReviewRequestDetail } from "./review-request-card";
 
 export type BookingDetail = {
   id: string;
@@ -56,6 +57,12 @@ export type BookingDetail = {
    *  (on confirmation, or on first "Email confirmation" send). */
   invoiceNumber: string | null;
   invoicePdfUrl: string | null;
+
+  /** Guest Review Automation (Phase 1). */
+  guestId: string;
+  guestWhatsappOptIn: boolean;
+  hasCheckedOut: boolean;
+  reviewRequest: ReviewRequestDetail | null;
 };
 
 export type BookingDetailViewProps = { booking: BookingDetail };
@@ -396,6 +403,13 @@ export function BookingDetailView({ booking }: BookingDetailViewProps) {
             payments={booking.payments}
             finalAmountRupees={booking.finalAmountRupees}
             balanceDueRupees={booking.balanceDueRupees}
+          />
+          <ReviewRequestCard
+            bookingId={booking.id}
+            guestId={booking.guestId}
+            hasCheckedOut={booking.hasCheckedOut}
+            guestWhatsappOptIn={booking.guestWhatsappOptIn}
+            reviewRequest={booking.reviewRequest}
           />
         </div>
       </div>

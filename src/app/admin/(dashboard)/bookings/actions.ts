@@ -55,6 +55,7 @@ import {
 } from "@/lib/booking/admin-service";
 import { normalizePhone } from "@/lib/booking/guest-matching";
 import { BookingError } from "@/lib/booking/errors";
+import { resendReviewRequestLink, revokeReviewRequestLink } from "@/lib/reviews/request-service";
 import type { BookingStatus } from "./bookings-table";
 
 type ActionResult = { ok: true } | { ok: false; error?: string };
@@ -459,5 +460,72 @@ export async function updateInternalNotesAction(bookingId: string, notes: string
     summary: `Internal notes updated for booking ${bookingId}`,
   });
   revalidateBookingPaths(bookingId);
+  return { ok: true };
+}
+
+/* ---------------------------------------------------------------------
+ * Guest Review Automation (Phase 1) — admin actions on the booking detail
+ * page. Same ADMIN_SYSTEM_USER_ID stopgap as every other *ByAdminId field
+ * above, for the same reason (no per-admin identity on requireAdmin()'s
+ * session today).
+ * ------------------------------------------------------------------- */
+
+export type ResendReviewLinkActionResult =
+  | { ok: false; error: string }
+  | {
+      ok: true;
+      emailSent: boolean;
+      emailError?: string;
+      whatsappSent: boolean;
+      whatsappSkippedReason?: string;
+      whatsappError?: string;
+    };
+
+export async function resendReviewRequestLinkAction(bookingId: string): Promise<ResendReviewLinkActionResult> {
+  await requireAdmin();
+  const result = await resendReviewRequestLink(bookingId, ADMIN_SYSTEM_USER_ID);
+
+  if (result.ok) {
+    await logAdminAction({
+      action: "review_request.resent",
+      entity: "booking",
+      entityId: bookingId,
+      summary: `Review request link resent (email ${result.emailSent ? "sent" : "failed"}, WhatsApp ${
+        result.whatsappSent ? "sent" : result.whatsappSkippedReason ?? "failed"
+      })`,
+    });
+  }
+  revalidateBookingPaths(bookingId);
+  return result;
+}
+
+export async function revokeReviewRequestLinkAction(bookingId: string): Promise<ActionResult> {
+  await requireAdmin();
+  const result = await revokeReviewRequestLink(bookingId, ADMIN_SYSTEM_USER_ID);
+  if (!result.ok) return { ok: false, error: result.error };
+
+  await logAdminAction({
+    action: "review_request.revoked",
+    entity: "booking",
+    entityId: bookingId,
+    summary: `Review request link revoked for booking ${bookingId}`,
+  });
+  revalidateBookingPaths(bookingId);
+  return { ok: true };
+}
+
+/** Admin-recorded consent for review-request WhatsApp messages (there is no
+ *  guest-facing consent flow yet — see users.whatsapp_opt_in). Scoped to
+ *  the guest, not the booking, since one guest may have several bookings. */
+export async function setGuestWhatsappOptInAction(guestId: string, optIn: boolean): Promise<ActionResult> {
+  await requireAdmin();
+  await getDb().update(schema.users).set({ whatsappOptIn: optIn }).where(eq(schema.users.id, guestId));
+
+  await logAdminAction({
+    action: "user.whatsapp_opt_in_changed",
+    entity: "user",
+    entityId: guestId,
+    summary: `WhatsApp consent ${optIn ? "granted" : "revoked"} for guest ${guestId}`,
+  });
   return { ok: true };
 }

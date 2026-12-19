@@ -65,7 +65,11 @@ export type AuditAction =
   | "booking.status_changed"
   | "booking.payment_recorded"
   | "booking.notes_updated"
-  | "booking.confirmation_email_sent";
+  | "booking.confirmation_email_sent"
+  // Guest Review Automation (Phase 1) — src/app/admin/(dashboard)/bookings/actions.ts
+  | "review_request.resent"
+  | "review_request.revoked"
+  | "user.whatsapp_opt_in_changed";
 
 export type AuditEntry = {
   id: string;

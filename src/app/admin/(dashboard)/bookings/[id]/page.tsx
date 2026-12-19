@@ -4,6 +4,7 @@ import { getDb } from "@/db/client";
 import * as schema from "@/db/schema";
 import { nightsBetween } from "@/lib/booking/overlap";
 import type { TaxSnapshot } from "@/lib/finance/tax";
+import { getReviewRequestForBooking } from "@/lib/reviews/request-service";
 import { BookingDetailView, type BookingDetail } from "./booking-detail-view";
 import type { BookingPaymentEntry } from "./payment-ledger";
 import type { BookingStatus } from "../bookings-table";
@@ -38,12 +39,13 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
   const booking = await db.query.bookings.findFirst({ where: eq(schema.bookings.id, id) });
   if (!booking || booking.kind !== "property") notFound();
 
-  const [guest, property, paymentRows] = await Promise.all([
+  const [guest, property, paymentRows, reviewRequest] = await Promise.all([
     db.query.users.findFirst({ where: eq(schema.users.id, booking.guestId) }),
     booking.propertyId
       ? db.query.properties.findFirst({ where: eq(schema.properties.slug, booking.propertyId) })
       : Promise.resolve(undefined),
     db.query.bookingPayments.findMany({ where: eq(schema.bookingPayments.bookingId, booking.id) }),
+    getReviewRequestForBooking(booking.id),
   ]);
 
   const finalAmountPaise = booking.finalBookingAmountPaise ?? booking.guestTotalPaise;
@@ -106,6 +108,26 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
 
     invoiceNumber: booking.invoiceNumber,
     invoicePdfUrl: booking.invoicePdfUrl,
+
+    guestId: booking.guestId,
+    guestWhatsappOptIn: guest?.whatsappOptIn ?? false,
+    hasCheckedOut: booking.checkedOutAt != null,
+    reviewRequest: reviewRequest
+      ? {
+          status: reviewRequest.status,
+          emailSentAt: reviewRequest.emailSentAt?.toISOString() ?? null,
+          emailAttemptCount: reviewRequest.emailAttemptCount,
+          emailLastError: reviewRequest.emailLastError,
+          whatsappSentAt: reviewRequest.whatsappSentAt?.toISOString() ?? null,
+          whatsappAttemptCount: reviewRequest.whatsappAttemptCount,
+          whatsappLastError: reviewRequest.whatsappLastError,
+          reminderEmailSentAt: reviewRequest.reminderEmailSentAt?.toISOString() ?? null,
+          reminderWhatsappSentAt: reviewRequest.reminderWhatsappSentAt?.toISOString() ?? null,
+          reviewId: reviewRequest.reviewId,
+          expiresAt: reviewRequest.expiresAt.toISOString(),
+          revokedAt: reviewRequest.revokedAt?.toISOString() ?? null,
+        }
+      : null,
   };
 
   return <BookingDetailView booking={detail} />;

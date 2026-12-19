@@ -4,9 +4,13 @@ import path from "path";
 import crypto from "crypto";
 import sharp from "sharp";
 import { getCurrentUser } from "@/lib/session";
+import { resolveReviewRequestByToken } from "@/lib/reviews/request-service";
 
-/** Review photo uploads — same sharp pipeline as host uploads, but open
- *  to any signed-in guest (reviews don't require hosting). */
+/** Review photo uploads — same sharp pipeline as host uploads. Two ways in:
+ *  a signed-in guest (the existing self-serve review flow), OR a valid
+ *  review-request `token` form field (the automated post-checkout flow,
+ *  Phase 1 — those guests normally have no site session at all). Neither
+ *  path is more trusted than the other; both get the exact same pipeline. */
 const MAX_IMAGE_EDGE_PX = 1600;
 const JPEG_QUALITY = 78;
 const UPLOAD_DIR = path.join(process.cwd(), "public", "uploads", "reviews");
@@ -25,16 +29,20 @@ function safeName(name: string): string {
 }
 
 export async function POST(req: Request) {
-  const user = await getCurrentUser();
-  if (!user) {
-    return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
-  }
-
   let formData: FormData;
   try {
     formData = await req.formData();
   } catch {
     return NextResponse.json({ ok: false, error: "Invalid form data" }, { status: 400 });
+  }
+
+  const user = await getCurrentUser();
+  if (!user) {
+    const token = formData.get("token");
+    const resolved = typeof token === "string" && token ? await resolveReviewRequestByToken(token) : null;
+    if (!resolved || resolved.kind !== "ok") {
+      return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+    }
   }
 
   const files = formData.getAll("file").filter((f): f is File => f instanceof File);

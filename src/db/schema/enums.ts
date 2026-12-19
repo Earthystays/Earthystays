@@ -341,3 +341,18 @@ export const disputeResolution = pgEnum("dispute_resolution", [
   "split",
   "withdrawn",
 ]);
+
+/* ── Review-request automation (Phase 1) ─────────────────────────────── */
+
+/**
+ * Lifecycle label for a review_requests row — informational/display only.
+ * Per-channel send state (sent-at, attempt counts, errors) lives on the row
+ * itself and is what the cron actually gates on, NOT this status; this is
+ * set liberally for admin-UI visibility and never blocks a retry.
+ */
+export const reviewRequestStatus = pgEnum("review_request_status", [
+  "active", // created; awaiting guest submission (0 or more channels attempted)
+  "reminded", // the 48h reminder has been attempted on at least one channel
+  "submitted", // guest left a review — terminal, no further sends
+  "revoked", // admin manually revoked the link — terminal
+]);

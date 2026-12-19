@@ -55,10 +55,14 @@ function Stars({ value }: { value: number }) {
 export function ModerationQueue({
   reviews,
   villaNames,
+  bookingNumbers = {},
 }: {
   /** Guest-submitted reviews only (records carrying a status). */
   reviews: StoredReview[];
   villaNames: Record<string, string>;
+  /** Review Automation (Phase 1) — booking uuid -> human booking number,
+   *  for reviews the automation linked (r.bookingId set). */
+  bookingNumbers?: Record<string, string>;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("pending");
@@ -194,6 +198,11 @@ export function ModerationQueue({
                       <span className="font-normal text-muted-foreground">
                         {r.email}
                       </span>
+                      {r.bookingId && (
+                        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+                          Booking {bookingNumbers[r.bookingId] ?? r.bookingId.slice(0, 8)}
+                        </span>
+                      )}
                       {(r.reportCount ?? 0) > 0 && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-medium text-red-700">
                           <Flag className="h-3 w-3" />

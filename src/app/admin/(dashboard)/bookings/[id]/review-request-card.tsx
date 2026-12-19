@@ -20,6 +20,7 @@ export type ReviewRequestDetail = {
   whatsappLastError: string | null;
   reminderEmailSentAt: string | null;
   reminderWhatsappSentAt: string | null;
+  finalEmailSentAt: string | null;
   reviewId: string | null;
   expiresAt: string;
   revokedAt: string | null;
@@ -138,7 +139,9 @@ export function ReviewRequestCard({
 
       {!hasCheckedOut ? (
         <p className="px-5 pb-5 text-xs text-[#8A8072]">
-          Available once this booking has checked out — review requests send automatically ~2h after checkout.
+          Available once this booking has checked out (auto-checkout flips a Checked-in booking to Checked-out the
+          day after its checkout date, or mark it manually) — review requests then send automatically ~2-3h after
+          checkout, a first reminder at 48h, and a final reminder at 5 days.
         </p>
       ) : !reviewRequest ? (
         <div className="px-5 pb-5">
@@ -162,9 +165,17 @@ export function ReviewRequestCard({
             <ChannelStatus label="WhatsApp" sentAt={reviewRequest.whatsappSentAt} attemptCount={reviewRequest.whatsappAttemptCount} lastError={reviewRequest.whatsappLastError} />
             {(reviewRequest.reminderEmailSentAt || reviewRequest.reminderWhatsappSentAt) && (
               <div className="flex items-start justify-between gap-3 text-xs">
-                <dt className="shrink-0 text-[#8A8072]">Reminder</dt>
+                <dt className="shrink-0 text-[#8A8072]">First reminder (48h)</dt>
                 <dd className="min-w-0 flex-1 text-right text-[#2A2A2A]">
                   Sent {DATE_FMT.format(new Date((reviewRequest.reminderEmailSentAt ?? reviewRequest.reminderWhatsappSentAt)!))}
+                </dd>
+              </div>
+            )}
+            {reviewRequest.finalEmailSentAt && (
+              <div className="flex items-start justify-between gap-3 text-xs">
+                <dt className="shrink-0 text-[#8A8072]">Final reminder (5 days)</dt>
+                <dd className="min-w-0 flex-1 text-right text-[#2A2A2A]">
+                  Sent {DATE_FMT.format(new Date(reviewRequest.finalEmailSentAt))}
                 </dd>
               </div>
             )}

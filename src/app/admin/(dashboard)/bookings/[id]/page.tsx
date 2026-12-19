@@ -123,6 +123,7 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
           whatsappLastError: reviewRequest.whatsappLastError,
           reminderEmailSentAt: reviewRequest.reminderEmailSentAt?.toISOString() ?? null,
           reminderWhatsappSentAt: reviewRequest.reminderWhatsappSentAt?.toISOString() ?? null,
+          finalEmailSentAt: reviewRequest.finalEmailSentAt?.toISOString() ?? null,
           reviewId: reviewRequest.reviewId,
           expiresAt: reviewRequest.expiresAt.toISOString(),
           revokedAt: reviewRequest.revokedAt?.toISOString() ?? null,

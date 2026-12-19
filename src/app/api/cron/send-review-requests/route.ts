@@ -39,8 +39,9 @@ export async function GET(request: Request) {
     created: result.created,
     email: result.email,
     whatsapp: result.whatsapp,
-    reminderEmail: result.reminderEmail,
-    reminderWhatsapp: result.reminderWhatsapp,
+    firstReminderEmail: result.firstReminderEmail,
+    firstReminderWhatsapp: result.firstReminderWhatsapp,
+    finalReminderEmail: result.finalReminderEmail,
     at: new Date().toISOString(),
   });
 }

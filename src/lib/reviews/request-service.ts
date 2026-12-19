@@ -1,13 +1,21 @@
 /**
  * Review-request automation service. Phase 1 (Guest Review Automation).
  *
+ * Three emails ever go out per booking, each timed off the SAME fixed
+ * checked_out_at snapshot (not off when an earlier phase actually
+ * succeeded — see isDueSince in request-eligibility.ts):
+ *   1. Initial request    — ~2-3h after checkout
+ *   2. First reminder     — 48h after checkout
+ *   3. Final reminder     — 5 days after checkout, email-only
+ * All three stop immediately, permanently, the moment review_id is set.
+ *
  * Entry points:
  *   runReviewRequestCron()        — called by /api/cron/send-review-requests.
- *                                    Creates missing requests, retries any
- *                                    unsent initial sends, and sends the 48h
- *                                    reminder. Whole-run exclusive via a
- *                                    Postgres advisory lock (requirement:
- *                                    "proper concurrency protection").
+ *                                    Creates missing requests, then retries
+ *                                    any unsent send on all three phases.
+ *                                    Whole-run exclusive via a Postgres
+ *                                    advisory lock (requirement: "proper
+ *                                    concurrency protection").
  *   resolveReviewRequestByToken() — the public /review/[token] page.
  *   submitReviewForToken()        — the public submit endpoint. Delegates
  *                                    the actual review write to the EXISTING
@@ -45,7 +53,7 @@ import {
   canAttemptChannel,
   computeExpiresAt,
   evaluateWhatsappEligibility,
-  isReminderDue,
+  isDueSince,
   type WhatsappEligibility,
 } from "./request-eligibility";
 
@@ -59,6 +67,11 @@ function getInitialDelayHours(): number {
 function getReminderDelayHours(): number {
   const n = Number(process.env.REVIEW_REQUEST_REMINDER_DELAY_HOURS ?? 48);
   return Number.isFinite(n) && n >= 0 ? n : 48;
+}
+
+function getFinalReminderDelayHours(): number {
+  const n = Number(process.env.REVIEW_REQUEST_FINAL_REMINDER_DELAY_HOURS ?? 120);
+  return Number.isFinite(n) && n >= 0 ? n : 120;
 }
 
 function getLinkValidityDays(): number {
@@ -194,6 +207,20 @@ function reminderWhatsappOutcomePatch(eligibility: WhatsappEligibility, result: 
       };
 }
 
+/** Final reminder (5 days) is email-only this phase — no WhatsApp variant. */
+function finalEmailOutcomePatch(result: SendEmailResult, now: Date) {
+  return result.ok
+    ? {
+        finalEmailSentAt: now,
+        finalEmailAttemptCount: sql`${schema.reviewRequests.finalEmailAttemptCount} + 1`,
+        finalEmailLastError: null,
+      }
+    : {
+        finalEmailAttemptCount: sql`${schema.reviewRequests.finalEmailAttemptCount} + 1`,
+        finalEmailLastError: (result.error ?? "unknown error").slice(0, 500),
+      };
+}
+
 /* ───────────────────────────── cron passes ──────────────────────────── */
 
 /** Pass 1 — create a row for every eligible CHECKED_OUT booking that
@@ -230,6 +257,7 @@ async function createMissingRequests(db: Database): Promise<number> {
         tokenHash: hashReviewToken(token),
         tokenEncrypted: encryptReviewToken(token),
         expiresAt: computeExpiresAt(candidate.checkedOutAt, getLinkValidityDays()),
+        checkedOutAt: candidate.checkedOutAt,
       })
       .onConflictDoNothing({ target: schema.reviewRequests.bookingId })
       .returning({ id: schema.reviewRequests.id });
@@ -314,10 +342,11 @@ async function sendInitialRequests(db: Database): Promise<SendPassCounts> {
   return counts;
 }
 
-/** Pass 3 — the single 48h reminder. Only considers rows with NO submitted
- *  review and whose earliest successful initial send was far enough back;
- *  same per-channel retry semantics as the initial send. */
-async function sendReminders(db: Database): Promise<SendPassCounts> {
+/** Pass 3 — the first reminder, due 48h after checkout (fixed — not off
+ *  whether the initial send actually succeeded). Only considers rows with
+ *  no submitted review; same per-channel retry semantics as the initial
+ *  send. */
+async function sendFirstReminders(db: Database): Promise<SendPassCounts> {
   const now = new Date();
   const reminderDelayHours = getReminderDelayHours();
 
@@ -326,7 +355,6 @@ async function sendReminders(db: Database): Promise<SendPassCounts> {
       isNull(schema.reviewRequests.reviewId),
       isNull(schema.reviewRequests.revokedAt),
       gt(schema.reviewRequests.expiresAt, now),
-      or(isNotNull(schema.reviewRequests.emailSentAt), isNotNull(schema.reviewRequests.whatsappSentAt)),
       or(
         and(
           isNull(schema.reviewRequests.reminderEmailSentAt),
@@ -342,7 +370,7 @@ async function sendReminders(db: Database): Promise<SendPassCounts> {
 
   const counts = emptyCounts();
   for (const row of rows) {
-    if (!isReminderDue(row.emailSentAt, row.whatsappSentAt, reminderDelayHours, now)) continue;
+    if (!isDueSince(row.checkedOutAt, reminderDelayHours, now)) continue;
 
     const ctx = await loadRequestContext(db, row.bookingId);
     if (!ctx) continue;
@@ -385,6 +413,52 @@ async function sendReminders(db: Database): Promise<SendPassCounts> {
   return counts;
 }
 
+type FinalPassCounts = { emailSent: number; emailFailed: number };
+
+/** Pass 4 — the final reminder, due 5 days after checkout. Email-only (no
+ *  WhatsApp this phase). This is the 3rd and last email a booking can ever
+ *  get — there is no further phase after this one. */
+async function sendFinalReminders(db: Database): Promise<FinalPassCounts> {
+  const now = new Date();
+  const finalDelayHours = getFinalReminderDelayHours();
+
+  const rows = await db.query.reviewRequests.findMany({
+    where: and(
+      isNull(schema.reviewRequests.reviewId),
+      isNull(schema.reviewRequests.revokedAt),
+      gt(schema.reviewRequests.expiresAt, now),
+      isNull(schema.reviewRequests.finalEmailSentAt),
+      lt(schema.reviewRequests.finalEmailAttemptCount, MAX_SEND_ATTEMPTS),
+    ),
+  });
+
+  const counts: FinalPassCounts = { emailSent: 0, emailFailed: 0 };
+  for (const row of rows) {
+    if (!isDueSince(row.checkedOutAt, finalDelayHours, now)) continue;
+
+    const ctx = await loadRequestContext(db, row.bookingId);
+    if (!ctx) continue;
+    const token = decryptReviewToken(row.tokenEncrypted);
+    if (!token) continue;
+    const reviewUrl = reviewLinkUrl(token);
+
+    const result = await notifyGuestOfReviewReminder({
+      to: ctx.guest.email,
+      guestName: ctx.guest.fullName,
+      propertyName: ctx.propertyName,
+      propertyPlace: ctx.propertyPlace,
+      heroImageUrl: ctx.heroImageUrl,
+      reviewUrl,
+    });
+    const patch: Record<string, unknown> = { updatedAt: now, ...finalEmailOutcomePatch(result, now) };
+    if (result.ok) counts.emailSent++;
+    else counts.emailFailed++;
+
+    await db.update(schema.reviewRequests).set(patch).where(eq(schema.reviewRequests.id, row.id));
+  }
+  return counts;
+}
+
 /* ───────────────────────── concurrency / entrypoint ─────────────────── */
 
 /** Arbitrary, unique-within-this-app Postgres advisory-lock key for this
@@ -404,8 +478,9 @@ export type ReviewRequestCronResult =
       created: number;
       email: { sent: number; failed: number };
       whatsapp: { sent: number; failed: number; skipped: number };
-      reminderEmail: { sent: number; failed: number };
-      reminderWhatsapp: { sent: number; failed: number; skipped: number };
+      firstReminderEmail: { sent: number; failed: number };
+      firstReminderWhatsapp: { sent: number; failed: number; skipped: number };
+      finalReminderEmail: { sent: number; failed: number };
     };
 
 export async function runReviewRequestCron(): Promise<ReviewRequestCronResult> {
@@ -418,14 +493,20 @@ export async function runReviewRequestCron(): Promise<ReviewRequestCronResult> {
       const db = getDb();
       const created = await createMissingRequests(db);
       const initial = await sendInitialRequests(db);
-      const reminder = await sendReminders(db);
+      const firstReminder = await sendFirstReminders(db);
+      const finalReminder = await sendFinalReminders(db);
       return {
         skipped: false,
         created,
         email: { sent: initial.emailSent, failed: initial.emailFailed },
         whatsapp: { sent: initial.whatsappSent, failed: initial.whatsappFailed, skipped: initial.whatsappSkipped },
-        reminderEmail: { sent: reminder.emailSent, failed: reminder.emailFailed },
-        reminderWhatsapp: { sent: reminder.whatsappSent, failed: reminder.whatsappFailed, skipped: reminder.whatsappSkipped },
+        firstReminderEmail: { sent: firstReminder.emailSent, failed: firstReminder.emailFailed },
+        firstReminderWhatsapp: {
+          sent: firstReminder.whatsappSent,
+          failed: firstReminder.whatsappFailed,
+          skipped: firstReminder.whatsappSkipped,
+        },
+        finalReminderEmail: { sent: finalReminder.emailSent, failed: finalReminder.emailFailed },
       };
     } finally {
       await reserved`select pg_advisory_unlock(${CRON_LOCK_KEY})`;
@@ -613,7 +694,15 @@ export async function resendReviewRequestLink(bookingId: string, adminId: string
   } else {
     const [inserted] = await db
       .insert(schema.reviewRequests)
-      .values({ bookingId, tokenHash, tokenEncrypted, expiresAt, regeneratedAt: now, regeneratedByAdminId: adminId })
+      .values({
+        bookingId,
+        tokenHash,
+        tokenEncrypted,
+        expiresAt,
+        checkedOutAt: booking.checkedOutAt,
+        regeneratedAt: now,
+        regeneratedByAdminId: adminId,
+      })
       .returning();
     row = inserted;
   }

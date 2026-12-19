@@ -64,22 +64,15 @@ export function evaluateWhatsappEligibility(
   return { attempt: true, to };
 }
 
-/** The 48h reminder fires once at least one channel's INITIAL send
- *  succeeded at least `reminderDelayHours` ago. Using the earliest of the
- *  two (not requiring both) means a guest who only ever got the email
- *  (WhatsApp skipped for no consent) still gets reminded off that email. */
-export function earliestInitialSendAt(emailSentAt: Date | null, whatsappSentAt: Date | null): Date | null {
-  if (emailSentAt && whatsappSentAt) return emailSentAt < whatsappSentAt ? emailSentAt : whatsappSentAt;
-  return emailSentAt ?? whatsappSentAt ?? null;
-}
-
-export function isReminderDue(
-  emailSentAt: Date | null,
-  whatsappSentAt: Date | null,
-  reminderDelayHours: number,
-  now: Date,
-): boolean {
-  const earliest = earliestInitialSendAt(emailSentAt, whatsappSentAt);
-  if (!earliest) return false;
-  return now.getTime() - earliest.getTime() >= reminderDelayHours * 60 * 60 * 1000;
+/**
+ * Every phase (initial, first reminder, final reminder) is timed off the
+ * SAME fixed anchor — the booking's checked_out_at snapshot stored on the
+ * review_requests row — not off whether an earlier phase's send actually
+ * succeeded. A slow Resend outage delaying the initial email by a day
+ * never pushes the reminder schedule back by a day too; each phase just
+ * independently becomes due (and is retried up to MAX_SEND_ATTEMPTS) once
+ * its own fixed point in time arrives.
+ */
+export function isDueSince(anchor: Date, delayHours: number, now: Date): boolean {
+  return now.getTime() - anchor.getTime() >= delayHours * 60 * 60 * 1000;
 }

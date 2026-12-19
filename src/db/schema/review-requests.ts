@@ -23,11 +23,18 @@
  * only thing the link carries (see src/lib/reviews/request-tokens.ts).
  *
  * Retry model: each channel (email / WhatsApp) × each phase (initial /
- * reminder) has its own `*_sent_at` + `*_attempt_count` + `*_last_error`
- * trio. A channel is only retried while `*_sent_at IS NULL` and
- * `*_attempt_count < MAX_SEND_ATTEMPTS` (see request-service.ts) — once it
- * succeeds it is never re-sent, and once `review_id` is set (guest
- * submitted) nothing is ever sent again on any channel.
+ * first reminder / final reminder) has its own `*_sent_at` +
+ * `*_attempt_count` + `*_last_error` trio. A channel is only retried while
+ * `*_sent_at IS NULL` and `*_attempt_count < MAX_SEND_ATTEMPTS` (see
+ * request-service.ts) — once it succeeds it is never re-sent, and once
+ * `review_id` is set (guest submitted) nothing is ever sent again on any
+ * channel. At most 3 emails ever go out per booking: initial (~2-3h),
+ * first reminder (48h), final reminder (5 days) — all three timed off the
+ * same fixed `checked_out_at` snapshot below, not off when a prior email
+ * happened to actually succeed, so a slow/failed earlier send never shifts
+ * the later schedule. The final reminder is email-only for now (no
+ * `final_whatsapp_*` columns) — add them the same way the other two phases
+ * already have both channels, if/when WhatsApp is wired up for it too.
  */
 import { index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { createdAt, updatedAt, uuidDefault } from "./_shared";
@@ -73,6 +80,17 @@ export const reviewRequests = pgTable(
     reminderWhatsappSentAt: timestamp("reminder_whatsapp_sent_at", { withTimezone: true }),
     reminderWhatsappAttemptCount: integer("reminder_whatsapp_attempt_count").notNull().default(0),
     reminderWhatsappLastError: text("reminder_whatsapp_last_error"),
+
+    /* ── Final reminder (5 days after checkout) — email only ─────────── */
+    finalEmailSentAt: timestamp("final_email_sent_at", { withTimezone: true }),
+    finalEmailAttemptCount: integer("final_email_attempt_count").notNull().default(0),
+    finalEmailLastError: text("final_email_last_error"),
+
+    /** Snapshot of bookings.checked_out_at at row-creation time — the one
+     *  fixed anchor every phase's due-time is computed from. Denormalized
+     *  (rather than joining bookings on every cron pass) since it's
+     *  immutable once a booking has actually checked out. */
+    checkedOutAt: timestamp("checked_out_at", { withTimezone: true }).notNull(),
 
     /** Set once the guest submits — links to StoredReview.id in the JSON
      *  store. Its presence is the single source of truth that stops every

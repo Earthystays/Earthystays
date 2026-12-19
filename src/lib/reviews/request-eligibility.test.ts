@@ -5,7 +5,7 @@ import {
   canAttemptChannel,
   resolveWhatsappNumber,
   evaluateWhatsappEligibility,
-  isReminderDue,
+  isDueSince,
 } from "./request-eligibility";
 
 describe("computeExpiresAt", () => {
@@ -83,26 +83,26 @@ describe("evaluateWhatsappEligibility — requirement: WhatsApp only with consen
   });
 });
 
-describe("isReminderDue", () => {
+describe("isDueSince", () => {
   const now = new Date("2026-01-10T00:00:00.000Z");
 
-  it("is not due with no initial send on any channel", () => {
-    expect(isReminderDue(null, null, 48, now)).toBe(false);
-  });
-
   it("is not due before the delay has elapsed", () => {
-    const sentAt = new Date(now.getTime() - 10 * 60 * 60 * 1000); // 10h ago
-    expect(isReminderDue(sentAt, null, 48, now)).toBe(false);
+    const anchor = new Date(now.getTime() - 10 * 60 * 60 * 1000); // 10h ago
+    expect(isDueSince(anchor, 48, now)).toBe(false);
   });
 
-  it("is due once the delay has elapsed on the email channel alone", () => {
-    const sentAt = new Date(now.getTime() - 49 * 60 * 60 * 1000); // 49h ago
-    expect(isReminderDue(sentAt, null, 48, now)).toBe(true);
+  it("is due once the delay has fully elapsed", () => {
+    const anchor = new Date(now.getTime() - 49 * 60 * 60 * 1000); // 49h ago
+    expect(isDueSince(anchor, 48, now)).toBe(true);
   });
 
-  it("uses the EARLIEST successful channel, not the latest", () => {
-    const earlyEmail = new Date(now.getTime() - 49 * 60 * 60 * 1000); // 49h ago -> due
-    const lateWhatsapp = new Date(now.getTime() - 1 * 60 * 60 * 1000); // 1h ago -> not due alone
-    expect(isReminderDue(earlyEmail, lateWhatsapp, 48, now)).toBe(true);
+  it("is due at exactly the boundary", () => {
+    const anchor = new Date(now.getTime() - 48 * 60 * 60 * 1000); // exactly 48h ago
+    expect(isDueSince(anchor, 48, now)).toBe(true);
+  });
+
+  it("works for the 5-day final-reminder delay too", () => {
+    const anchor = new Date(now.getTime() - 121 * 60 * 60 * 1000); // just past 5 days
+    expect(isDueSince(anchor, 120, now)).toBe(true);
   });
 });

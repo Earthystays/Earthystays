@@ -1,10 +1,27 @@
 # Guest Review Automation (Phase 1)
 
-Automatically asks guests to review their stay a couple of hours after
-checkout, reminds them once if they don't, and tracks everything in a new
-`review_requests` table — without touching the existing file-based review
-system (`src/lib/data/reviews.ts`) or the existing self-serve "Write a
-review" flow (`/api/reviews`), both of which keep working exactly as before.
+Automatically asks guests to review their stay, follows up twice if they
+don't, and tracks everything in a new `review_requests` table — without
+touching the existing file-based review system (`src/lib/data/reviews.ts`)
+or the existing self-serve "Write a review" flow (`/api/reviews`), both of
+which keep working exactly as before.
+
+At most **3 emails** ever go out per booking, each timed off the same fixed
+checkout snapshot (not off whether an earlier one actually succeeded — see
+`isDueSince` in `src/lib/reviews/request-eligibility.ts`):
+
+1. **Initial request** — ~2-3h after checkout
+2. **First reminder** — 48h after checkout
+3. **Final reminder** — 5 days after checkout, email-only
+
+All three stop immediately and permanently the moment a review is
+submitted. A separate cron (`/api/cron/auto-checkout`,
+`src/lib/booking/auto-checkout.ts`) auto-advances a `CHECKED_IN` booking to
+`CHECKED_OUT` once its checkout date has fully passed, so this pipeline
+doesn't depend on an admin remembering to click the status change — see
+§3b. WhatsApp is implemented for the initial and first-reminder phases only
+(the final reminder is email-only this phase) and is entirely optional —
+see §4.
 
 ## 1. Apply the database migration
 
@@ -23,12 +40,22 @@ On a machine with `DATABASE_URL` pointed at your Postgres instance:
 npm run db:migrate
 ```
 
-This applies `drizzle/0012_review_requests.sql`, which:
-- adds `users.whatsapp_opt_in` (boolean, default `false` — nobody gets
+This applies `drizzle/0012_review_requests.sql` and
+`drizzle/0013_checkout_anchor_and_final_reminder.sql`, which together:
+- add `users.whatsapp_opt_in` (boolean, default `false` — nobody gets
   WhatsApp review requests until an admin explicitly opts a guest in),
-- creates the `review_request_status` enum,
-- creates the `review_requests` table (one row per booking, FKs to
-  `bookings` and `users`, unique on both `booking_id` and `token_hash`).
+- create the `review_request_status` enum,
+- create the `review_requests` table (one row per booking, FKs to
+  `bookings` and `users`, unique on both `booking_id` and `token_hash`,
+  including `checked_out_at` — the fixed anchor every phase's due-time is
+  computed from — and the `final_email_*` columns for the 5-day phase).
+
+0013 adds a `NOT NULL` column (`checked_out_at`) with no default — this is
+safe only because `review_requests` had zero rows in both dev and
+production when it was written. If that's no longer true when you run
+this, backfill `checked_out_at` from the corresponding
+`bookings.checked_out_at` before the migration, or make the column
+nullable instead.
 
 Everything is additive. No existing column, table, or row is altered or
 dropped — safe to run against a database that already has production-shaped
@@ -52,7 +79,8 @@ Added to `.env.example` — copy the ones you need into `.env.production` (or
 | `WHATSAPP_REVIEW_REQUEST_TEMPLATE` | No | `review_request` | Approved Meta template name for the first ask. |
 | `WHATSAPP_REVIEW_REMINDER_TEMPLATE` | No | `review_reminder` | Approved Meta template name for the 48h reminder. |
 | `REVIEW_REQUEST_INITIAL_DELAY_HOURS` | No | `2` | How long after checkout before the first ask. |
-| `REVIEW_REQUEST_REMINDER_DELAY_HOURS` | No | `48` | How long after the first successful send before the reminder. |
+| `REVIEW_REQUEST_REMINDER_DELAY_HOURS` | No | `48` | How long after checkout before the first reminder (fixed — not relative to when the initial email actually sent). |
+| `REVIEW_REQUEST_FINAL_REMINDER_DELAY_HOURS` | No | `120` (5 days) | How long after checkout before the final, email-only reminder. |
 | `REVIEW_LINK_VALIDITY_DAYS` | No | `30` | How long a review link stays valid. |
 | `REVIEW_REQUEST_MIN_CHECKOUT_AT` | No | unset | ISO date safety valve — see below. |
 
@@ -80,21 +108,45 @@ crontab -e
 ```
 
 ```cron
-*/15 * * * * curl -fsS -X GET \
-  -H "Authorization: Bearer $CRON_SECRET" \
-  https://earthystays.com/api/cron/send-review-requests \
-  >> /var/log/earthystays-review-requests.log 2>&1
+*/15 * * * * cd /var/www/earthystays && SECRET=$(grep "^CRON_SECRET=" .env.production | cut -d= -f2) && curl -fsS -H "Authorization: Bearer $SECRET" http://localhost:3000/api/cron/send-review-requests >> /var/log/earthystays-review-requests.log 2>&1
+*/15 * * * * cd /var/www/earthystays && SECRET=$(grep "^CRON_SECRET=" .env.production | cut -d= -f2) && curl -fsS -H "Authorization: Bearer $SECRET" http://localhost:3000/api/cron/auto-checkout >> /var/log/earthystays-auto-checkout.log 2>&1
 ```
 
-Replace `$CRON_SECRET` with the literal value (crontab doesn't see your
-`.env.production`), or source it from a file crontab can read.
+Reading `CRON_SECRET` fresh from `.env.production` on every run (rather than
+hard-coding it into the crontab line) means it's never duplicated anywhere
+and a secret rotation only ever needs updating in one place.
 
-**Concurrency**: the route is wrapped in a Postgres advisory lock (see
-`runReviewRequestCron` in `src/lib/reviews/request-service.ts`). If a run is
-still in progress when the next scheduled tick fires, the second invocation
-detects the lock and returns `{ skipped: true, reason: "lock_held" }`
-immediately — it never double-processes anything. You can safely run this
-every 5 minutes instead of 15 if you want the reminder/retry timing tighter.
+### 3a. Review-request concurrency
+
+The route is wrapped in a Postgres advisory lock (see `runReviewRequestCron`
+in `src/lib/reviews/request-service.ts`). If a run is still in progress when
+the next scheduled tick fires, the second invocation detects the lock and
+returns `{ skipped: true, reason: "lock_held" }` immediately — it never
+double-processes anything. You can safely run this every 5 minutes instead
+of 15 if you want the reminder/retry timing tighter.
+
+### 3b. Auto-checkout (`/api/cron/auto-checkout`)
+
+Flips any booking currently `CHECKED_IN` to `CHECKED_OUT` once its checkout
+*date* has fully elapsed (any time on the day after) — reusing the exact
+same `updateBookingStatus()` an admin's manual status-change click goes
+through (same inventory-hold release, same audit trail), via
+`src/lib/booking/auto-checkout.ts`. This is what lets the review-request
+pipeline run without anyone remembering to update a booking's status by
+hand.
+
+Deliberately narrow in scope: a booking still sitting at `CONFIRMED` past
+its checkout date is **never** touched — that's a different problem (a
+likely no-show, or an admin process gap), and auto-advancing it would both
+mis-record history and send a review request to a guest who may never have
+shown up. Resolve those manually (Checked-in, No-show, etc.) exactly as
+today.
+
+Has its own, separate Postgres advisory lock from the review-request cron
+(`CRON_LOCK_KEY` in `auto-checkout.ts` vs. `request-service.ts` — different
+constants, see the comments on each) — the two crons are logically
+independent and never need to block each other, but each still needs its
+own lock so overlapping runs of *itself* don't double-process.
 
 ## 4. Meta WhatsApp template requirements
 
@@ -139,12 +191,14 @@ any guest's consent on) — email-only works fine on its own.
 ## 5. Testing instructions
 
 All of this was built and verified with `tsc --noEmit`, `eslint`, the full
-`vitest` unit suite (tokens, encryption round-trip, consent/retry/reminder
-decision logic — 27 new tests, all passing), and a full `next build`. It has
-**not** been exercised against a live database or real email/WhatsApp
-sends in this environment (no Postgres or outbound network access here) —
-the steps below are what to run in your own dev/staging environment before
-trusting this in production.
+`vitest` unit suite, and a full `next build`. The three-phase schedule
+(§5.5/5.5b below) and auto-checkout were additionally exercised live
+end-to-end against a real dev Postgres + dev server — every step in §5.5
+and §5.5b was actually run, not just described. The original Phase 1 flow
+(§5.1-5.4, 5.6-5.10) was also separately live-verified in an earlier round,
+including a real send through production Resend into a real Gmail inbox
+(confirmed correct rendering). If you're re-verifying after further
+changes, treat these steps as a regression checklist, not a one-time gate.
 
 ### 5.1 Successful checkout → request created
 
@@ -187,13 +241,42 @@ trusting this in production.
 10. Confirm email independently: it should have already sent in 5.3
     regardless of the WhatsApp consent state at that time.
 
-### 5.5 Reminder at 48h
+### 5.5 First reminder (48h) and final reminder (5 days)
 
-11. Temporarily set `REVIEW_REQUEST_REMINDER_DELAY_HOURS=0` and re-run the
-    cron on a row that already has `email_sent_at` set but no `review_id` —
-    confirm a reminder email goes out and `reminder_email_sent_at` is set.
+Both are timed off `review_requests.checked_out_at` (a fixed snapshot of
+the booking's checkout, captured once at row creation) — not off whether
+the initial email actually succeeded. Verified live by backdating that one
+column directly rather than waiting real hours:
+
+```sql
+update review_requests set checked_out_at = now() - interval '49 hours' where booking_id = '<id>';
+-- re-run the cron → first reminder fires
+update review_requests set checked_out_at = now() - interval '121 hours' where booking_id = '<id>';
+-- re-run the cron → final reminder fires too (both are independently due by then)
+```
+
+11. Confirm `reminder_email_sent_at`/`reminder_email_attempt_count` update
+    on the 48h pass, and `final_email_sent_at`/`final_email_attempt_count`
+    update on the 120h pass — independently of each other and of the
+    initial email's own retry state.
 12. Submit a review for that booking (step 5.6), then re-run the cron again
-    — confirm NO further reminder is sent (the row's `review_id` is now set).
+    with all three thresholds still "due" — confirm **zero** further
+    attempts on any of the three phases (`email`/`whatsapp`/
+    `firstReminderEmail`/`firstReminderWhatsapp`/`finalReminderEmail` all
+    read `{sent:0,failed:0}` in the cron's JSON response).
+
+### 5.5b Auto-checkout
+
+13. Set a booking to `CHECKED_IN` with `check_out` dated yesterday (or
+    earlier), then hit `/api/cron/auto-checkout` — confirm it flips to
+    `CHECKED_OUT` with `checked_out_at` set to "now", via the same
+    `updateBookingStatus()` an admin's manual click uses (inventory hold
+    released, audit entry recorded).
+14. Re-run the same cron — confirm `checkedOut: 0` the second time (already
+    handled, not reprocessed).
+15. Set a different booking to `CONFIRMED` (never `CHECKED_IN`) with
+    `check_out` in the past, run the cron — confirm it is **not** touched;
+    only a confirmed arrival (`CHECKED_IN`) auto-advances.
 
 ### 5.6 Review submission via token
 

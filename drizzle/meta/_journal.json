@@ -92,6 +92,13 @@
       "when": 1797800000000,
       "tag": "0012_review_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797900000000,
+      "tag": "0013_checkout_anchor_and_final_reminder",
+      "breakpoints": true
     }
   ]
 }

@@ -4,11 +4,13 @@ import { getCurrentUser } from "@/lib/session";
 import { getVillaBySlugWithHidden } from "@/lib/data/villas";
 import { getPublishedExperienceBySlug } from "@/lib/data/experiences";
 import {
+  DuplicateBookingReviewError,
   REQUIRE_COMPLETED_BOOKING,
   REVIEW_CATEGORIES,
   submitReview,
   type CategoryRatings,
 } from "@/lib/data/reviews";
+import { findCompletedBookingForReview } from "@/lib/reviews/review-eligibility";
 
 const MAX_TITLE = 120;
 const MAX_BODY = 1000;
@@ -51,13 +53,26 @@ export async function POST(req: Request) {
     );
   }
 
-  // Phase 2 seam: once bookings gate reviews, resolve the user's completed
-  // booking here and refuse without one (attach bookingId + stay dates).
+  // Phase 2: a review needs a completed stay at this exact property/
+  // experience. Resolved by email against the Postgres booking records —
+  // see src/lib/reviews/review-eligibility.ts for why email is the only
+  // reliable link between this (JSON-backed) site account and a booking.
+  let bookingId: string | undefined;
+  let bookingCheckIn: string | null = null;
   if (REQUIRE_COMPLETED_BOOKING) {
-    return NextResponse.json(
-      { ok: false, error: "Reviews are limited to guests who completed a stay." },
-      { status: 403 },
-    );
+    const match = await findCompletedBookingForReview({
+      email: user.email,
+      villaSlug: villa?.slug,
+      experienceSlug: experience?.slug,
+    });
+    if (!match) {
+      return NextResponse.json(
+        { ok: false, error: "Reviews are limited to guests who completed a stay." },
+        { status: 403 },
+      );
+    }
+    bookingId = match.bookingId;
+    bookingCheckIn = match.checkIn;
   }
 
   if (!isStar(body.rating)) {
@@ -99,26 +114,38 @@ export async function POST(req: Request) {
       : user.name;
   const country =
     typeof body.country === "string" ? body.country.trim().slice(0, 56) : undefined;
+  // A verified completed booking's own check-in date is ground truth —
+  // prefer it over the guest-entered value once we have one.
   const stayMonth =
-    typeof body.stayMonth === "string" && /^\d{4}-\d{2}$/.test(body.stayMonth)
+    bookingCheckIn?.slice(0, 7) ??
+    (typeof body.stayMonth === "string" && /^\d{4}-\d{2}$/.test(body.stayMonth)
       ? body.stayMonth
-      : undefined;
+      : undefined);
 
-  const review = await submitReview({
-    villaSlug: villa?.slug,
-    experienceSlug: experience?.slug,
-    userId: user.id,
-    guestName,
-    email: user.email,
-    country,
-    stayMonth,
-    rating: body.rating,
-    title,
-    quote,
-    categoryRatings:
-      Object.keys(categoryRatings).length > 0 ? categoryRatings : undefined,
-    photos,
-  });
+  let review;
+  try {
+    review = await submitReview({
+      villaSlug: villa?.slug,
+      experienceSlug: experience?.slug,
+      userId: user.id,
+      guestName,
+      email: user.email,
+      country,
+      stayMonth,
+      rating: body.rating,
+      title,
+      quote,
+      categoryRatings:
+        Object.keys(categoryRatings).length > 0 ? categoryRatings : undefined,
+      photos,
+      bookingId,
+    });
+  } catch (err) {
+    if (err instanceof DuplicateBookingReviewError) {
+      return NextResponse.json({ ok: false, error: err.message }, { status: 409 });
+    }
+    throw err;
+  }
 
   revalidatePath("/admin/reviews");
   return NextResponse.json({ ok: true, id: review.id, status: review.status });

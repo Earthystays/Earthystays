@@ -75,6 +75,7 @@ export function WriteReviewButton({
   experienceSlug,
   reviewPath,
   viewer,
+  canReview,
   variant = "solid",
 }: {
   villaSlug?: string;
@@ -84,6 +85,11 @@ export function WriteReviewButton({
   /** Path to return to after login (defaults to the villa detail page). */
   reviewPath?: string;
   viewer: Viewer;
+  /** Phase 2: whether this signed-in viewer has a completed stay here to
+   *  review. Computed server-side (src/lib/reviews/review-eligibility.ts)
+   *  and threaded down through GuestReviews — ignored while `viewer` is
+   *  null, since the sign-in prompt below shows instead either way. */
+  canReview: boolean;
   variant?: "solid" | "outline";
 }) {
   const [open, setOpen] = useState(false);
@@ -102,6 +108,14 @@ export function WriteReviewButton({
         <PenLine className="h-4 w-4" />
         Write a review
       </Link>
+    );
+  }
+
+  if (!canReview) {
+    return (
+      <p className="max-w-[220px] text-right text-xs text-muted-foreground">
+        Reviews are limited to guests who completed a stay.
+      </p>
     );
   }
 

@@ -19,6 +19,7 @@ import { ScrollSlider } from "@/components/scroll-slider";
 import { ExternalReviews } from "@/components/external-reviews";
 import { GuestReviews } from "@/components/reviews/guest-reviews";
 import { computeReviewSummary, getReviewsByVilla } from "@/lib/data/reviews";
+import { canGuestReview } from "@/lib/reviews/review-eligibility";
 import {
   getGoogleReviewsAsStored,
   refreshGoogleReviewsIfStale,
@@ -190,6 +191,7 @@ export async function PropertyDetail({ slug }: { slug: string }) {
   const user = await getCurrentUser();
   const inWishlist = user?.wishlist.includes(villa.slug) ?? false;
   const wishlistSet = new Set(user?.wishlist ?? []);
+  const canReview = user ? await canGuestReview({ email: user.email, villaSlug: villa.slug }) : false;
 
   // Hotels & hostels follow their own hierarchy so the trail matches the URL:
   //   Home → Hotels → Goa → Property
@@ -584,6 +586,7 @@ export async function PropertyDetail({ slug }: { slug: string }) {
               fallbackRating={villa.rating}
               fallbackCount={villa.reviewCount}
               viewer={user ? { name: user.name, email: user.email } : null}
+              canReview={canReview}
             />
 
             {villa.externalListings && villa.externalListings.length > 0 && (

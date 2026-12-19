@@ -6,6 +6,7 @@ import { staysForExperience } from "@/lib/connect/relevance";
 import { DetailTabs, type DetailTab } from "@/components/detail-tabs";
 import { GuestReviews } from "@/components/reviews/guest-reviews";
 import { computeReviewSummary, getReviewsByExperience } from "@/lib/data/reviews";
+import { canGuestReview } from "@/lib/reviews/review-eligibility";
 import { ExperienceHero } from "@/components/experiences/experience-hero";
 import { ExperienceInquiryCard } from "@/components/experiences/experience-inquiry-card";
 import { ExperienceMobileBar } from "@/components/experiences/experience-mobile-bar";
@@ -103,6 +104,7 @@ export default async function ExperienceDetailPage({
   const reviews = getReviewsByExperience(e.slug);
   const summary = computeReviewSummary(reviews);
   const user = await getCurrentUser();
+  const canReview = user ? await canGuestReview({ email: user.email, experienceSlug: e.slug }) : false;
 
   // Tabs adapt to the content that actually exists.
   const tabs: DetailTab[] = [{ id: "overview", label: "Overview" }];
@@ -200,6 +202,7 @@ export default async function ExperienceDetailPage({
               fallbackRating={e.rating ?? 0}
               fallbackCount={e.reviewCount ?? 0}
               viewer={user ? { name: user.name, email: user.email } : null}
+              canReview={canReview}
             />
           </Section>
 

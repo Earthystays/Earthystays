@@ -102,6 +102,7 @@ export function GuestReviews({
   fallbackRating,
   fallbackCount,
   viewer,
+  canReview,
 }: {
   villaSlug?: string;
   villaName: string;
@@ -115,6 +116,9 @@ export function GuestReviews({
   fallbackRating: number;
   fallbackCount: number;
   viewer: Viewer;
+  /** Phase 2: whether `viewer` has a completed stay here — see
+   *  WriteReviewButton for how this gates the button itself. */
+  canReview: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortKey>("newest");
@@ -199,6 +203,7 @@ export function GuestReviews({
           experienceSlug={experienceSlug}
           reviewPath={reviewPath}
           viewer={viewer}
+          canReview={canReview}
         />
       </div>
 

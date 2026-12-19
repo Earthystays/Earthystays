@@ -12,11 +12,16 @@ import type {
 export * from "@/lib/reviews-shared";
 
 /**
- * Phase 1: any signed-in user may review, no booking required.
- * Phase 2: flip this to true — submitReview will then demand a bookingId
- * and the UI should gate the Write-a-Review button the same way.
+ * Phase 2: a signed-in guest may only review a property/experience they
+ * actually completed a stay at — src/app/api/reviews/route.ts resolves the
+ * booking (src/lib/reviews/review-eligibility.ts) and refuses without one,
+ * and the Write-a-Review button (src/components/reviews/write-review.tsx)
+ * is gated the same way via the canReview prop threaded down from each
+ * detail page. The token-authenticated automation flow
+ * (src/app/api/review-requests/[token]/route.ts) always carries its own
+ * bookingId regardless of this flag.
  */
-export const REQUIRE_COMPLETED_BOOKING = false;
+export const REQUIRE_COMPLETED_BOOKING = true;
 
 const FILE = "reviews.json";
 
@@ -130,6 +135,23 @@ export type SubmitReviewInput = {
   bookingId?: string;
 };
 
+/** Thrown by submitReview when `bookingId` already has a review on file.
+ *  Both review-creation paths (session-based /api/reviews and the
+ *  token-authenticated automation flow) go through submitReview, so this
+ *  guard protects both — even though the token flow also has its own,
+ *  stronger atomic claim upstream (src/lib/reviews/request-service.ts),
+ *  which is what actually prevents a concurrent double-submit there; this
+ *  check's own read-then-write window is only as wide as one JSON file
+ *  write, which is enough for the session-based flow's realistic case
+ *  (resubmitting a stale form), without needing that same claim machinery
+ *  duplicated here. */
+export class DuplicateBookingReviewError extends Error {
+  constructor() {
+    super("A review has already been submitted for this booking.");
+    this.name = "DuplicateBookingReviewError";
+  }
+}
+
 /** Guest submission — always lands in the moderation queue. */
 export async function submitReview(input: SubmitReviewInput): Promise<StoredReview> {
   const review: StoredReview = {
@@ -153,6 +175,9 @@ export async function submitReview(input: SubmitReviewInput): Promise<StoredRevi
     bookingId: input.bookingId,
   };
   await mutateReviews((list) => {
+    if (input.bookingId && list.some((r) => r.bookingId === input.bookingId)) {
+      throw new DuplicateBookingReviewError();
+    }
     list.push(review);
   });
   return review;

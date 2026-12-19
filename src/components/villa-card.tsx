@@ -83,8 +83,8 @@ export function VillaCard({
               For {villa.bedrooms} {villa.bedrooms === 1 ? "Room" : "Rooms"}
             </span>
           </div>
-          <span className="shrink-0 inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-terracotta group-hover:translate-x-0.5 transition-transform">
-            View <ArrowUpRight className="h-3 w-3" />
+          <span className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-forest-deep px-3.5 py-2 text-xs font-semibold uppercase tracking-wider text-white shadow-sm transition-all duration-200 group-hover:-translate-y-0.5 group-hover:bg-[#24382D] group-hover:shadow-md">
+            View <ArrowUpRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
           </span>
         </div>
       </div>

@@ -453,7 +453,7 @@ export function VillaListItem({
                 : "lg:mt-auto bg-[#2F4A3A] text-white hover:-translate-y-0.5 hover:bg-[#24382D] hover:shadow-[0_10px_24px_rgba(47,74,58,0.25)]"
             }`}
           >
-            View Villa
+            View
             <ArrowRight className="h-4 w-4 transition-transform duration-[220ms] group-hover/cta:translate-x-1 motion-reduce:transition-none" />
           </Link>
         </div>

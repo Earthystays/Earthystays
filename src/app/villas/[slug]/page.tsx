@@ -16,7 +16,6 @@ import { VillaVideo } from "@/components/villa-video";
 import { ExpandableText } from "@/components/expandable-text";
 import { SpacesGrid } from "@/components/spaces-grid";
 import { ScrollSlider } from "@/components/scroll-slider";
-import { ExternalReviews } from "@/components/external-reviews";
 import { GuestReviews } from "@/components/reviews/guest-reviews";
 import { computeReviewSummary, getReviewsByVilla } from "@/lib/data/reviews";
 import { canGuestReview } from "@/lib/reviews/review-eligibility";
@@ -588,12 +587,6 @@ export async function PropertyDetail({ slug }: { slug: string }) {
               viewer={user ? { name: user.name, email: user.email } : null}
               canReview={canReview}
             />
-
-            {villa.externalListings && villa.externalListings.length > 0 && (
-              <div className="mt-8">
-                <ExternalReviews villa={villa} />
-              </div>
-            )}
           </Section>
 
           {/* FAQ */}

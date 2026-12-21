@@ -1,6 +1,9 @@
 import Link from "next/link";
-import { CalendarX, Download } from "lucide-react";
+import {
+  CalendarX, Download, CalendarCheck2, CalendarClock, CalendarArrowDown, BedDouble, ChevronRight,
+} from "lucide-react";
 import { BookingSearch } from "./booking-search";
+import type { OperationalView } from "@/lib/booking/dashboard";
 
 export type BookingStatus =
   | "TENTATIVE"
@@ -36,11 +39,39 @@ export type BookingsTableProps = {
   statusCounts: Record<BookingStatus, number>;
   activeStatus?: BookingStatus;
   makeStatusHref: (status?: BookingStatus) => string;
+  viewCounts: Record<OperationalView, number>;
+  activeView?: OperationalView;
+  makeViewHref: (view?: OperationalView) => string;
 };
 
 const STATUS_ORDER: BookingStatus[] = [
   "TENTATIVE", "CONFIRMED", "CHECKED_IN", "CHECKED_OUT", "CANCELLED", "NO_SHOW",
 ];
+
+const SUMMARY_CARDS: Array<{
+  view: OperationalView;
+  label: string;
+  sub: string;
+  icon: typeof CalendarCheck2;
+}> = [
+  { view: "checkin_today", label: "Check-in Today", sub: "Guests arriving today", icon: CalendarCheck2 },
+  { view: "checkin_tomorrow", label: "Check-in Tomorrow", sub: "Guests arriving tomorrow", icon: CalendarClock },
+  { view: "checkout_today", label: "Check-out Today", sub: "Guests departing today", icon: CalendarArrowDown },
+  { view: "staying", label: "Currently Staying", sub: "Guests in-house", icon: BedDouble },
+];
+
+const VIEW_TAB_ORDER: OperationalView[] = [
+  "checkin_today", "checkin_tomorrow", "checkout_today", "checkout_tomorrow", "staying", "upcoming_7d",
+];
+
+const VIEW_LABEL: Record<OperationalView, string> = {
+  checkin_today: "Check-in Today",
+  checkin_tomorrow: "Check-in Tomorrow",
+  checkout_today: "Check-out Today",
+  checkout_tomorrow: "Check-out Tomorrow",
+  staying: "Currently Staying",
+  upcoming_7d: "Upcoming 7 Days",
+};
 
 const STATUS_LABEL: Record<BookingStatus, string> = {
   TENTATIVE: "Tentative",
@@ -140,8 +171,37 @@ function EmptyState({ message }: { message: string }) {
   );
 }
 
+function SummaryCard({
+  label, sub, count, href, active, icon: Icon,
+}: {
+  label: string; sub: string; count: number; href: string; active: boolean; icon: typeof CalendarCheck2;
+}) {
+  return (
+    <Link
+      href={href}
+      aria-current={active ? "page" : undefined}
+      className={`group flex items-center gap-3 rounded-2xl border p-4 transition-colors ${
+        active
+          ? "border-[#5D7050] bg-[hsl(96_24%_95%)]"
+          : "border-[hsl(38_18%_88%)] bg-white hover:bg-[hsl(38_30%_97%)]"
+      }`}
+    >
+      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[hsl(96_24%_92%)] text-[#5D7050]">
+        <Icon className="h-5 w-5" strokeWidth={1.75} />
+      </span>
+      <span className="min-w-0 flex-1 [overflow-wrap:normal]">
+        <span className="admin-numeric block text-2xl font-semibold leading-tight text-[#23211C]">{count}</span>
+        <span className="mt-0.5 block text-xs font-medium text-[#4A4235]">{label}</span>
+        <span className="mt-0.5 block text-[11px] text-[#8A8072]">{sub}</span>
+      </span>
+      <ChevronRight className="hidden h-4 w-4 shrink-0 text-[#C4BCAD] transition-transform group-hover:translate-x-0.5 sm:block" />
+    </Link>
+  );
+}
+
 export function BookingsTable({
   bookings, totalCount, statusCounts, activeStatus, makeStatusHref,
+  viewCounts, activeView, makeViewHref,
 }: BookingsTableProps) {
   return (
     <div>
@@ -164,6 +224,20 @@ export function BookingsTable({
         </div>
       </header>
 
+      <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {SUMMARY_CARDS.map((card) => (
+          <SummaryCard
+            key={card.view}
+            label={card.label}
+            sub={card.sub}
+            count={viewCounts[card.view]}
+            href={makeViewHref(activeView === card.view ? undefined : card.view)}
+            active={activeView === card.view}
+            icon={card.icon}
+          />
+        ))}
+      </div>
+
       <div className="mt-7 flex flex-wrap items-center gap-2">
         <FilterTab label="All" count={totalCount} href={makeStatusHref(undefined)} active={!activeStatus} />
         {STATUS_ORDER.filter((status) => statusCounts[status] > 0 || activeStatus === status).map((status) => (
@@ -174,6 +248,19 @@ export function BookingsTable({
             dot={STATUS_DOT[status]}
             href={makeStatusHref(status)}
             active={activeStatus === status}
+          />
+        ))}
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[hsl(38_18%_92%)] pt-3">
+        <FilterTab label="All Bookings" count={totalCount} href={makeViewHref(undefined)} active={!activeView} />
+        {VIEW_TAB_ORDER.map((view) => (
+          <FilterTab
+            key={view}
+            label={VIEW_LABEL[view]}
+            count={viewCounts[view]}
+            href={makeViewHref(view)}
+            active={activeView === view}
           />
         ))}
       </div>

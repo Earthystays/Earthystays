@@ -2,6 +2,10 @@ import { desc, eq, inArray } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import * as schema from "@/db/schema";
 import { nightsBetween } from "@/lib/booking/overlap";
+import {
+  classifyOperational, isOperationalView, matchesOperationalView, todayIST,
+  type OperationalView,
+} from "@/lib/booking/dashboard";
 import { BookingsTable, type BookingListRow, type BookingStatus, type PaymentStatus } from "./bookings-table";
 
 export const dynamic = "force-dynamic";
@@ -34,11 +38,12 @@ function toRowPaymentStatus(status: string): PaymentStatus {
   return status === "PAID" || status === "PARTIALLY_PAID" ? status : "UNPAID";
 }
 
-type SearchParams = Promise<{ status?: string }>;
+type SearchParams = Promise<{ status?: string; when?: string }>;
 
 export default async function BookingsListPage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
   const activeStatus = sp.status && isManualStatus(sp.status) ? sp.status : undefined;
+  const activeView = sp.when && isOperationalView(sp.when) ? sp.when : undefined;
 
   const db = getDb();
 
@@ -54,7 +59,27 @@ export default async function BookingsListPage({ searchParams }: { searchParams:
     if (isManualStatus(b.bookingStatus)) statusCounts[b.bookingStatus]++;
   }
 
-  const filtered = activeStatus ? allBookings.filter((b) => b.bookingStatus === activeStatus) : allBookings;
+  const today = todayIST();
+  const operationalFlags = new Map(
+    allBookings.map((b) => [b.id, classifyOperational(b.checkIn ?? "", b.checkOut ?? "", b.bookingStatus, today)]),
+  );
+  const viewCounts: Record<OperationalView, number> = {
+    checkin_today: 0, checkin_tomorrow: 0, checkout_today: 0, checkout_tomorrow: 0, staying: 0, upcoming_7d: 0,
+  };
+  for (const flags of operationalFlags.values()) {
+    if (flags.checkInToday) viewCounts.checkin_today++;
+    if (flags.checkInTomorrow) viewCounts.checkin_tomorrow++;
+    if (flags.checkOutToday) viewCounts.checkout_today++;
+    if (flags.checkOutTomorrow) viewCounts.checkout_tomorrow++;
+    if (flags.currentlyStaying) viewCounts.staying++;
+    if (flags.upcoming7Days) viewCounts.upcoming_7d++;
+  }
+
+  const filtered = allBookings.filter((b) => {
+    if (activeStatus && b.bookingStatus !== activeStatus) return false;
+    if (activeView && !matchesOperationalView(operationalFlags.get(b.id)!, activeView)) return false;
+    return true;
+  });
 
   const guestIds = [...new Set(filtered.map((b) => b.guestId))];
   const propertySlugs = [...new Set(filtered.map((b) => b.propertyId).filter((x): x is string => !!x))];
@@ -102,7 +127,15 @@ export default async function BookingsListPage({ searchParams }: { searchParams:
     };
   });
 
-  const makeStatusHref = (status?: BookingStatus) => (status ? `/admin/bookings?status=${status}` : "/admin/bookings");
+  const buildHref = (status?: BookingStatus, when?: OperationalView) => {
+    const params = new URLSearchParams();
+    if (status) params.set("status", status);
+    if (when) params.set("when", when);
+    const qs = params.toString();
+    return qs ? `/admin/bookings?${qs}` : "/admin/bookings";
+  };
+  const makeStatusHref = (status?: BookingStatus) => buildHref(status, activeView);
+  const makeViewHref = (when?: OperationalView) => buildHref(activeStatus, when);
 
   return (
     <BookingsTable
@@ -111,6 +144,9 @@ export default async function BookingsListPage({ searchParams }: { searchParams:
       statusCounts={statusCounts}
       activeStatus={activeStatus}
       makeStatusHref={makeStatusHref}
+      viewCounts={viewCounts}
+      activeView={activeView}
+      makeViewHref={makeViewHref}
     />
   );
 }

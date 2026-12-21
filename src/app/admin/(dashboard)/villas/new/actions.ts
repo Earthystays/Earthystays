@@ -79,7 +79,7 @@ const VillaSchema = z.object({
     .default([]),
   experiences: z.array(z.string()).default([]),
   featured: z.boolean().default(false),
-  featuredRank: z.coerce.number().int().min(1).max(6).optional(),
+  featuredRank: z.coerce.number().int().min(1).max(8).optional(),
   brochure: z
     .object({
       url: z.string().min(1),

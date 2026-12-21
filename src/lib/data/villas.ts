@@ -399,29 +399,25 @@ export function getVillasByHost(hostId: string): Villa[] {
   return loadAllVillas().filter((v) => v.hostId === hostId);
 }
 
-const FEATURED_CAP = 6;
+const FEATURED_CAP = 8;
 
-function rankSort<T extends { featuredRank?: number }>(a: T, b: T): number {
-  const ra = a.featuredRank;
-  const rb = b.featuredRank;
-  if (ra === undefined && rb === undefined) return 0;
-  if (ra === undefined) return 1;
-  if (rb === undefined) return -1;
-  return ra - rb;
-}
-
+/**
+ * Admin-curated `featured` picks still lead (via sortByPopularity's
+ * featuredRank ordering), but the list is no longer limited to only
+ * those picks — it's filled out to FEATURED_CAP with the most-viewed
+ * properties of this type, so a popular, heavily-clicked property
+ * surfaces on the homepage even before anyone flags it as featured,
+ * rather than the section staying sparse whenever curation hasn't kept
+ * up with what guests are actually viewing.
+ */
 export function getFeaturedVillas() {
-  return loadVillas()
-    .filter((v) => v.featured && (v.type ?? "villa") === "villa")
-    .sort(rankSort)
-    .slice(0, FEATURED_CAP);
+  const villas = loadVillas().filter((v) => (v.type ?? "villa") === "villa");
+  return sortByPopularity(villas).slice(0, FEATURED_CAP);
 }
 
 export function getFeaturedApartments() {
-  return loadVillas()
-    .filter((v) => v.featured && v.type === "apartment")
-    .sort(rankSort)
-    .slice(0, FEATURED_CAP);
+  const villas = loadVillas().filter((v) => v.type === "apartment");
+  return sortByPopularity(villas).slice(0, FEATURED_CAP);
 }
 
 export function getVillasByDestination(destinationSlug: string) {

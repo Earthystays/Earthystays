@@ -974,11 +974,14 @@ export function NewVillaForm({
               <option value="3">3</option>
               <option value="4">4</option>
               <option value="5">5</option>
-              <option value="6">6 (last)</option>
+              <option value="6">6</option>
+              <option value="7">7</option>
+              <option value="8">8 (last)</option>
             </select>
             <p className="admin-helper">
-              Only used when Featured is on. Max 6 featured villas + 6 featured apartments show on
-              the home page; anything beyond that is hidden.
+              Only used when Featured is on. The home page always shows 8 villas + 8 apartments —
+              featured picks lead in this order, and the most-viewed properties fill any remaining
+              slots.
             </p>
           </div>
         </Section>

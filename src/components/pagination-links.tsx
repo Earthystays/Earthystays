@@ -66,4 +66,4 @@ export function PaginationLinks({
   );
 }
 
-export const LISTING_PAGE_SIZE = 24;
+export const LISTING_PAGE_SIZE = 10000;

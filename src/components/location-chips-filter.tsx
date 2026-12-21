@@ -86,12 +86,14 @@ export function LocationChipsFilter({
         </div>
       )}
 
-      {/* Card slider — single big card on mobile (swipe), grid on desktop */}
-      <ScrollSlider className="mt-6 -mx-5 flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-pl-5 px-5 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-6 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-3">
+      {/* Card slider — single big card on mobile (swipe), grid on tablet/desktop.
+          Below md (768px): horizontal snap-scroll carousel. md–lg (768–1279px):
+          2-column grid. xl+ (1280px): 4-column grid. */}
+      <ScrollSlider className="mt-6 -mx-5 flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-pl-5 px-5 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:mx-0 md:grid md:grid-cols-2 md:gap-6 md:overflow-visible md:px-0 md:pb-0 xl:grid-cols-4">
         {filtered.map((v) => (
           <div
             key={v.slug}
-            className="w-[80vw] shrink-0 snap-start sm:w-auto sm:shrink"
+            className="w-[80vw] shrink-0 snap-start md:w-auto md:shrink"
           >
             <VillaCard
               villa={v}
@@ -104,13 +106,13 @@ export function LocationChipsFilter({
             vertical strip matching the StayVista reference: thin border, white
             interior, centered uppercase text wrapping onto two lines. Links
             to the filtered listing for the active city, or all properties of
-            this kind when no city is selected. Hidden on desktop (sm+) since
-            the grid above already shows everything. */}
+            this kind when no city is selected. Hidden on tablet/desktop (md+)
+            since the grid above already shows everything. */}
         {filtered.length > 0 && (
           <Link
             href={exploreHref}
             aria-label={`Explore more ${kind === "apartment" ? "apartments" : "villas"}${activeCity ? ` in ${activeCity}` : ""}`}
-            className="flex h-28 w-[28vw] max-w-[120px] shrink-0 snap-start self-center items-center justify-center rounded-lg border border-border bg-background px-3 text-center text-sm font-semibold uppercase tracking-wider text-foreground transition-colors hover:bg-muted sm:hidden"
+            className="flex h-28 w-[28vw] max-w-[120px] shrink-0 snap-start self-center items-center justify-center rounded-lg border border-border bg-background px-3 text-center text-sm font-semibold uppercase tracking-wider text-foreground transition-colors hover:bg-muted md:hidden"
           >
             <span>
               Explore

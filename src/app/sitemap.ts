@@ -15,6 +15,13 @@ import { getPublishedArticles } from "@/lib/data/journal";
 import { getEnabledCategories } from "@/lib/data/journal-categories";
 import { getEnabledJournalDestinations } from "@/lib/data/journal-destinations";
 
+// No dynamic API (cookies/session) is used below, so Next would otherwise
+// cache this route's output at build time and never regenerate it —
+// villas added/renamed/removed by admins after a deploy would keep showing
+// up (or 404) here until the next full rebuild. Force per-request rendering
+// so it always reflects the live data/villas.json.
+export const dynamic = "force-dynamic";
+
 const SITE = "https://earthystays.com";
 
 /** Falls back to `now` (first build, or the file missing) rather than

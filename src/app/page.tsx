@@ -157,7 +157,7 @@ export default async function HomePage() {
       </section>
 
       {/* Best rated villas */}
-      <section className="container-page py-12 sm:py-20">
+      <section className="container-page !max-w-[88rem] py-12 sm:py-20">
         <SectionHeader
           eyebrow="Guest favourites"
           title="Best Rated Villas"
@@ -177,7 +177,7 @@ export default async function HomePage() {
 
       {/* Best rated apartments — only rendered if any apartments are marked featured */}
       {featuredApartments.length > 0 && (
-        <section className="container-page pb-12 sm:pb-20">
+        <section className="container-page !max-w-[88rem] pb-12 sm:pb-20">
           <SectionHeader
             eyebrow="Guest favourites"
             title="Best Rated Apartments"

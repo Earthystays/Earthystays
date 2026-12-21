@@ -1,5 +1,6 @@
 import Link from "next/link";
 import {
+  extractAirbnbRoomId,
   fetchAvailabilityProperties,
   isAvailabilityDeskConfigured,
   normalizePropertyName,
@@ -20,11 +21,19 @@ export default async function AdminAvailabilityPage() {
     return a.localeCompare(b);
   });
 
-  // Match Availability Desk properties to their live earthystays.com page by
-  // name, so the results table can link out to the site, not just Airbnb.
+  // Match Availability Desk properties to their live earthystays.com page so
+  // the results table can link out to the site, not just Airbnb. The two
+  // naming schemes often disagree (nicknames, shortened titles), so match on
+  // the Airbnb room id first — present on both sides — and fall back to the
+  // exact property name.
   const websiteSlugByName: Record<string, string> = {};
+  const websiteSlugByAirbnbRoomId: Record<string, string> = {};
   for (const v of getVillas()) {
     websiteSlugByName[normalizePropertyName(v.name)] = v.slug;
+    for (const listing of v.externalListings ?? []) {
+      const roomId = extractAirbnbRoomId(listing.url);
+      if (roomId) websiteSlugByAirbnbRoomId[roomId] = v.slug;
+    }
   }
 
   return (
@@ -52,7 +61,11 @@ export default async function AdminAvailabilityPage() {
           Desk app.
         </div>
       ) : (
-        <AvailabilitySearch propertyTypes={propertyTypes} websiteSlugByName={websiteSlugByName} />
+        <AvailabilitySearch
+          propertyTypes={propertyTypes}
+          websiteSlugByName={websiteSlugByName}
+          websiteSlugByAirbnbRoomId={websiteSlugByAirbnbRoomId}
+        />
       )}
     </div>
   );

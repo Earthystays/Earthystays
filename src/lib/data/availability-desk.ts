@@ -54,6 +54,19 @@ export function normalizePropertyName(name: string): string {
   return name.trim().toLowerCase();
 }
 
+/**
+ * Pulls the numeric room id out of an Airbnb listing URL. Availability Desk
+ * properties and the main site's villas often use different display names
+ * for the same listing (nicknames, shortened titles, Airbnb's own renames),
+ * so the Airbnb room id — present in both places' airbnb_url / externalListings
+ * — is a far more reliable join key than the name.
+ */
+export function extractAirbnbRoomId(url: string | null | undefined): string | null {
+  if (!url) return null;
+  const match = url.match(/airbnb\.[a-z.]+\/rooms\/(\d+)/i);
+  return match ? match[1] : null;
+}
+
 export async function fetchAvailabilityProperties(): Promise<AvailabilityProperty[]> {
   const cfg = config();
   if (!cfg) return [];

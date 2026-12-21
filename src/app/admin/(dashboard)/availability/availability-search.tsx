@@ -5,7 +5,11 @@ import { DayPicker, type DateRange } from "react-day-picker";
 import "react-day-picker/style.css";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { normalizePropertyName, type AvailabilitySearchResult } from "@/lib/data/availability-desk";
+import {
+  extractAirbnbRoomId,
+  normalizePropertyName,
+  type AvailabilitySearchResult,
+} from "@/lib/data/availability-desk";
 
 function todayStr() {
   return new Date().toISOString().slice(0, 10);
@@ -96,9 +100,11 @@ const SOURCE_LABEL: Record<AvailabilitySearchResult["source"], string> = {
 export function AvailabilitySearch({
   propertyTypes,
   websiteSlugByName,
+  websiteSlugByAirbnbRoomId,
 }: {
   propertyTypes: string[];
   websiteSlugByName: Record<string, string>;
+  websiteSlugByAirbnbRoomId: Record<string, string>;
 }) {
   const [checkIn, setCheckIn] = useState(todayStr());
   const [checkOut, setCheckOut] = useState(addDays(todayStr(), 3));
@@ -306,7 +312,10 @@ export function AvailabilitySearch({
                   </tr>
                 )}
                 {results.map((r) => {
-                  const websiteSlug = websiteSlugByName[normalizePropertyName(r.property.name)];
+                  const roomId = extractAirbnbRoomId(r.property.airbnb_url);
+                  const websiteSlug =
+                    (roomId && websiteSlugByAirbnbRoomId[roomId]) ||
+                    websiteSlugByName[normalizePropertyName(r.property.name)];
                   return (
                     <tr key={r.property.id} className="border-t border-border align-top">
                       <td className="whitespace-nowrap px-4 py-3 font-medium text-foreground">{r.property.name}</td>

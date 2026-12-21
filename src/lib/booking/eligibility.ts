@@ -21,7 +21,8 @@
 import { and, eq, inArray } from "drizzle-orm";
 import type { Database } from "../../db/client";
 import * as schema from "../../db/schema";
-import { getVillaBySlug } from "../data/villas";
+import { getVillaBySlug, getVillas } from "../data/villas";
+import type { Villa } from "../types";
 import { getBlockedDates } from "../data/blocked-dates";
 import { parseDay, rangesOverlap, stayRange } from "./overlap";
 
@@ -123,12 +124,64 @@ export async function setPropertyIdentity(
 }
 
 /**
+ * Makes sure a villa from data/villas.json has a Postgres `properties` row.
+ *
+ * Add villa (and the legacy JSON store generally) never wrote to Postgres, so
+ * a newly added villa had no row and could never appear in the New Booking
+ * picker. This inserts the missing row exactly as `db:import` would
+ * (is_bookable = true, host-less/Earthy-owned) and NEVER touches an existing
+ * row — so an admin's manual "Bookable in Admin Bookings" toggle, code and
+ * internal name are never overwritten.
+ */
+export async function ensurePropertyRow(db: Database, v: Villa): Promise<void> {
+  if (!v.slug || !v.name) return;
+  const preset = v.cancellationPolicy?.preset;
+  await db
+    .insert(schema.properties)
+    .values({
+      slug: v.slug,
+      hostId: null,
+      name: String(v.name),
+      type: (["villa", "apartment", "hotel", "hostel"].includes(String(v.type))
+        ? v.type
+        : "villa") as "villa" | "apartment" | "hotel" | "hostel",
+      baseNightlyPricePaise:
+        typeof v.pricePerNight === "number" ? Math.round(v.pricePerNight * 100) : null,
+      currency: "INR",
+      cancellationPolicy:
+        preset === "flexible" || preset === "moderate" || preset === "strict" ? preset : null,
+      destinationSlug: v.destinationSlug ?? null,
+      city: v.city ?? null,
+      state: v.state ?? null,
+      status: "active",
+      isBookable: true,
+      raw: v,
+      sourceFile: "villas.json",
+      importedAt: new Date(),
+    })
+    .onConflictDoNothing({ target: schema.properties.slug });
+}
+
+/**
  * The property selector for "New Booking": Postgres is_bookable=true rows,
  * intersected with the live website-visibility check. Draft/pending/
  * rejected/hidden/paused/archived/non-bookable properties never appear —
  * filtered here, not just hidden client-side.
  */
 export async function listBookableProperties(db: Database): Promise<BookableProperty[]> {
+  // Self-heal: live villas added via Add villa have no properties row yet.
+  const existing = new Set(
+    (await db.select({ slug: schema.properties.slug }).from(schema.properties)).map((r) => r.slug),
+  );
+  for (const v of getVillas()) {
+    if (existing.has(v.slug)) continue;
+    try {
+      await ensurePropertyRow(db, v);
+    } catch (err) {
+      console.error(`[bookings] could not create properties row for ${v.slug}`, err);
+    }
+  }
+
   const candidates = await db.query.properties.findMany({
     where: eq(schema.properties.isBookable, true),
   });

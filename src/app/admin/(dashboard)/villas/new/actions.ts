@@ -10,6 +10,8 @@ import type { PropertyType, Villa } from "@/lib/types";
 import { parseVideoUrl } from "@/lib/video";
 import { deleteDraft, saveDraft } from "@/lib/data/villa-drafts";
 import { pingIndexNow } from "@/lib/indexnow";
+import { getDb } from "@/db/client";
+import { ensurePropertyRow } from "@/lib/booking/eligibility";
 
 const VillaSchema = z.object({
   slug: z
@@ -437,6 +439,16 @@ export async function addVilla(
   }
   const isEdit = idx >= 0;
   await writeJson("villas.json", list);
+
+  // New listings need a Postgres properties row to show up in the admin
+  // New Booking picker. Insert-only: never alters an existing row.
+  if (!isEdit) {
+    try {
+      await ensurePropertyRow(getDb(), villa);
+    } catch (err) {
+      console.error(`[villas] could not create properties row for ${villa.slug}`, err);
+    }
+  }
 
   await logAdminAction({
     action: isEdit ? "property.edited" : "property.created",

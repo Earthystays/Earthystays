@@ -1,5 +1,10 @@
 import Link from "next/link";
-import { fetchAvailabilityProperties, isAvailabilityDeskConfigured } from "@/lib/data/availability-desk";
+import {
+  fetchAvailabilityProperties,
+  isAvailabilityDeskConfigured,
+  normalizePropertyName,
+} from "@/lib/data/availability-desk";
+import { getVillas } from "@/lib/data/villas";
 import { AvailabilitySearch } from "./availability-search";
 
 export const metadata = { title: "Availability · Admin" };
@@ -14,6 +19,13 @@ export default async function AdminAvailabilityPage() {
     if (!isNaN(na) && !isNaN(nb) && na !== nb) return na - nb;
     return a.localeCompare(b);
   });
+
+  // Match Availability Desk properties to their live earthystays.com page by
+  // name, so the results table can link out to the site, not just Airbnb.
+  const websiteSlugByName: Record<string, string> = {};
+  for (const v of getVillas()) {
+    websiteSlugByName[normalizePropertyName(v.name)] = v.slug;
+  }
 
   return (
     <div>
@@ -40,7 +52,7 @@ export default async function AdminAvailabilityPage() {
           Desk app.
         </div>
       ) : (
-        <AvailabilitySearch propertyTypes={propertyTypes} />
+        <AvailabilitySearch propertyTypes={propertyTypes} websiteSlugByName={websiteSlugByName} />
       )}
     </div>
   );

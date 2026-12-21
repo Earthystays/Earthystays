@@ -5,7 +5,7 @@ import { DayPicker, type DateRange } from "react-day-picker";
 import "react-day-picker/style.css";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { AvailabilitySearchResult } from "@/lib/data/availability-desk";
+import { normalizePropertyName, type AvailabilitySearchResult } from "@/lib/data/availability-desk";
 
 function todayStr() {
   return new Date().toISOString().slice(0, 10);
@@ -65,6 +65,17 @@ function listingHref(url: string, stay: SearchedStay | null): string {
   }
 }
 
+// Label the OTA link by its actual host, since airbnb_url sometimes points to Elivaas.
+function otaLabel(url: string): string {
+  try {
+    const host = new URL(url).hostname;
+    if (/(^|\.)elivaas\.com$/.test(host)) return "Elivaas";
+    return "Airbnb";
+  } catch {
+    return "Listing";
+  }
+}
+
 const STATUS_STYLES: Record<AvailabilitySearchResult["status"], string> = {
   available: "bg-[#E4EAD9] text-[#5D7050]",
   unavailable: "bg-destructive/10 text-destructive",
@@ -82,7 +93,13 @@ const SOURCE_LABEL: Record<AvailabilitySearchResult["source"], string> = {
   error: "Manual (fallback)",
 };
 
-export function AvailabilitySearch({ propertyTypes }: { propertyTypes: string[] }) {
+export function AvailabilitySearch({
+  propertyTypes,
+  websiteSlugByName,
+}: {
+  propertyTypes: string[];
+  websiteSlugByName: Record<string, string>;
+}) {
   const [checkIn, setCheckIn] = useState(todayStr());
   const [checkOut, setCheckOut] = useState(addDays(todayStr(), 3));
   const [datesOpen, setDatesOpen] = useState(false);
@@ -265,81 +282,100 @@ export function AvailabilitySearch({ propertyTypes }: { propertyTypes: string[] 
 
       {results && (
         <div className="mt-6 overflow-hidden rounded-2xl border border-border bg-card">
-          <table className="w-full text-sm">
-            <thead className="bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground">
-              <tr>
-                <th className="px-4 py-3 text-left font-medium">Property</th>
-                <th className="px-4 py-3 text-left font-medium">Code</th>
-                <th className="px-4 py-3 text-left font-medium">Type</th>
-                <th className="px-4 py-3 text-left font-medium">Max Guests</th>
-                <th className="px-4 py-3 text-left font-medium">Status</th>
-                <th className="px-4 py-3 text-left font-medium">Nightly</th>
-                <th className="px-4 py-3 text-left font-medium">Total</th>
-                <th className="px-4 py-3 text-left font-medium">Source</th>
-                <th className="px-4 py-3 text-left font-medium">Airbnb</th>
-              </tr>
-            </thead>
-            <tbody>
-              {results.length === 0 && (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[920px] text-sm">
+              <thead className="bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground">
                 <tr>
-                  <td colSpan={9} className="px-4 py-8 text-center text-muted-foreground">
-                    No properties match this guest count / property type.
-                  </td>
+                  <th className="whitespace-nowrap px-4 py-3 text-left font-medium">Property</th>
+                  <th className="whitespace-nowrap px-4 py-3 text-left font-medium">Code</th>
+                  <th className="whitespace-nowrap px-4 py-3 text-left font-medium">Type</th>
+                  <th className="whitespace-nowrap px-4 py-3 text-right font-medium">Guests</th>
+                  <th className="whitespace-nowrap px-4 py-3 text-left font-medium">Status</th>
+                  <th className="whitespace-nowrap px-4 py-3 text-right font-medium">Nightly</th>
+                  <th className="whitespace-nowrap px-4 py-3 text-right font-medium">Total</th>
+                  <th className="whitespace-nowrap px-4 py-3 text-left font-medium">Source</th>
+                  <th className="whitespace-nowrap px-4 py-3 text-left font-medium">Listings</th>
                 </tr>
-              )}
-              {results.map((r) => (
-                <tr key={r.property.id} className="border-t border-border">
-                  <td className="px-4 py-3 font-medium text-foreground">{r.property.name}</td>
-                  <td className="px-4 py-3 text-muted-foreground">{r.property.code}</td>
-                  <td className="px-4 py-3 text-muted-foreground">{r.property.property_type}</td>
-                  <td className="px-4 py-3 text-muted-foreground">{r.property.max_guests}</td>
-                  <td className="px-4 py-3">
-                    <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_STYLES[r.status]}`}>
-                      {STATUS_LABEL[r.status]}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3">
-                    {r.originalTotalPrice != null && (
-                      <span className="block text-xs text-muted-foreground line-through">
-                        ₹{Math.round(r.originalTotalPrice / r.nights).toLocaleString()}
-                      </span>
-                    )}
-                    {r.nightlyPrice != null ? `₹${Math.round(r.nightlyPrice).toLocaleString()}` : "—"}
-                  </td>
-                  <td className="px-4 py-3 font-medium text-foreground">
-                    {r.originalTotalPrice != null && (
-                      <span className="block text-xs font-normal text-muted-foreground line-through">
-                        ₹{Math.round(r.originalTotalPrice).toLocaleString()}
-                      </span>
-                    )}
-                    {r.totalPrice != null ? `₹${r.totalPrice.toLocaleString()}` : "—"}
-                    {r.originalTotalPrice != null && (
-                      <span className="block text-xs font-normal text-[#5D7050]">
-                        {r.source === "live-price" ? "with Visa offer (struck-through = no card offer)" : "after Airbnb offer"}
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-muted-foreground text-xs" title={r.note || undefined}>
-                    {SOURCE_LABEL[r.source]}
-                  </td>
-                  <td className="px-4 py-3">
-                    {r.property.airbnb_url ? (
-                      <a
-                        href={listingHref(r.property.airbnb_url, searched)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-[#5D7050] hover:underline"
-                      >
-                        View
-                      </a>
-                    ) : (
-                      <span className="text-muted-foreground">—</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {results.length === 0 && (
+                  <tr>
+                    <td colSpan={9} className="px-4 py-8 text-center text-muted-foreground">
+                      No properties match this guest count / property type.
+                    </td>
+                  </tr>
+                )}
+                {results.map((r) => {
+                  const websiteSlug = websiteSlugByName[normalizePropertyName(r.property.name)];
+                  return (
+                    <tr key={r.property.id} className="border-t border-border align-top">
+                      <td className="whitespace-nowrap px-4 py-3 font-medium text-foreground">{r.property.name}</td>
+                      <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">{r.property.code}</td>
+                      <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">{r.property.property_type}</td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right text-muted-foreground" data-numeric="true">
+                        {r.property.max_guests}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3">
+                        <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_STYLES[r.status]}`}>
+                          {STATUS_LABEL[r.status]}
+                        </span>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right" data-numeric="true">
+                        {r.originalTotalPrice != null && (
+                          <span className="block text-xs text-muted-foreground line-through">
+                            ₹{Math.round(r.originalTotalPrice / r.nights).toLocaleString("en-IN")}
+                          </span>
+                        )}
+                        {r.nightlyPrice != null ? `₹${Math.round(r.nightlyPrice).toLocaleString("en-IN")}` : "—"}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right font-medium text-foreground" data-numeric="true">
+                        {r.originalTotalPrice != null && (
+                          <span className="block text-xs font-normal text-muted-foreground line-through">
+                            ₹{Math.round(r.originalTotalPrice).toLocaleString("en-IN")}
+                          </span>
+                        )}
+                        {r.totalPrice != null ? `₹${r.totalPrice.toLocaleString("en-IN")}` : "—"}
+                        {r.originalTotalPrice != null && (
+                          <span className="block text-xs font-normal text-[#5D7050]">
+                            {r.source === "live-price" ? "Visa offer applied" : "after Airbnb offer"}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-muted-foreground">
+                        <span className="whitespace-nowrap">{SOURCE_LABEL[r.source]}</span>
+                        {r.note && <span className="mt-0.5 block max-w-[220px] text-[#B8742F]">{r.note}</span>}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap gap-1.5">
+                          {r.property.airbnb_url && (
+                            <a
+                              href={listingHref(r.property.airbnb_url, searched)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="whitespace-nowrap rounded-full border border-[#5D7050]/30 bg-[#E4EAD9] px-2.5 py-1 text-xs font-medium text-[#5D7050] hover:bg-[#dbe5cd]"
+                            >
+                              {otaLabel(r.property.airbnb_url)} ↗
+                            </a>
+                          )}
+                          {websiteSlug ? (
+                            <a
+                              href={`/villas/${websiteSlug}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="whitespace-nowrap rounded-full border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted"
+                            >
+                              Website ↗
+                            </a>
+                          ) : null}
+                          {!r.property.airbnb_url && !websiteSlug && <span className="text-muted-foreground">—</span>}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </div>

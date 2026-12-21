@@ -49,6 +49,11 @@ export function isAvailabilityDeskConfigured(): boolean {
   return config() !== null;
 }
 
+/** Normalizes a property name for matching against the main site's villa list. */
+export function normalizePropertyName(name: string): string {
+  return name.trim().toLowerCase();
+}
+
 export async function fetchAvailabilityProperties(): Promise<AvailabilityProperty[]> {
   const cfg = config();
   if (!cfg) return [];

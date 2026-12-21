@@ -3,7 +3,7 @@ import path from "path";
 import type { MetadataRoute } from "next";
 import { getVillas, getHotels, getHostels } from "@/lib/data/villas";
 import { propertyPath } from "@/lib/property-url";
-import { destinations } from "@/lib/data/locations";
+import { getAllDestinations } from "@/lib/data/locations";
 import { collections } from "@/lib/data/collections";
 import {
   getPublishedExperiences,
@@ -51,7 +51,15 @@ export default function sitemap(): MetadataRoute.Sitemap {
   // for "this content last changed at" — far better than every page sharing
   // the build time, though still coarser than a true per-record updatedAt.
   const villaLastModified = fileLastModified("data/villas.json");
-  const locationsLastModified = fileLastModified("src/lib/data/locations.ts");
+  // Admin-added states/cities (see lib/data/locations.ts getAllDestinations)
+  // live in data/admin-locations.json, not the seed file — take whichever
+  // changed more recently so an admin edit still bumps this date.
+  const locationsLastModified = new Date(
+    Math.max(
+      fileLastModified("src/lib/data/locations.ts").getTime(),
+      fileLastModified("data/admin-locations.json").getTime(),
+    ),
+  );
   const collectionsLastModified = fileLastModified("src/lib/data/collections.ts");
 
   const experiences = getPublishedExperiences();
@@ -89,12 +97,18 @@ export default function sitemap(): MetadataRoute.Sitemap {
     lastModified: villaLastModified,
   }));
 
-  const statePages: MetadataRoute.Sitemap = destinations.map((d) => ({
+  // getAllDestinations() merges the seed states/cities with whatever
+  // admins have added via /admin/locations (data/admin-locations.json) —
+  // using the raw seed array here silently dropped admin-added
+  // destinations from the sitemap even though their pages render fine.
+  const allDestinations = getAllDestinations();
+
+  const statePages: MetadataRoute.Sitemap = allDestinations.map((d) => ({
     url: `${SITE}/locations/${d.slug}`,
     lastModified: locationsLastModified,
   }));
 
-  const cityPages: MetadataRoute.Sitemap = destinations.flatMap((d) =>
+  const cityPages: MetadataRoute.Sitemap = allDestinations.flatMap((d) =>
     d.cities.map((c) => ({
       url: `${SITE}/locations/${d.slug}/${c.slug}`,
       lastModified: locationsLastModified,

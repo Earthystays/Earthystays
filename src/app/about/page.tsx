@@ -1,5 +1,6 @@
 import Image from "next/image";
 import type { Metadata } from "next";
+import { FaqJsonLd } from "@/components/jsonld-faq";
 
 export const metadata: Metadata = {
   title: "About us",
@@ -8,9 +9,33 @@ export const metadata: Metadata = {
   alternates: { canonical: "/about" },
 };
 
+// Genuine, visible-on-page Q&A (mirrored below) rather than marketing copy
+// dressed as questions — Google requires FAQPage markup to match what a
+// visitor actually sees. Answering "What is Earthy Stays?" plainly here also
+// gives search/AI-overview systems a clear, sourced definition of the brand
+// tied to earthystays.com and Goa, distinct from unrelated namesakes.
+const faqs = [
+  {
+    question: "What is Earthy Stays?",
+    answer:
+      "Earthy Stays is a villa and vacation rental brand based in Goa, India, offering private-pool villas, hill retreats, and heritage stays across the country. Properties are listed and booked at earthystays.com.",
+  },
+  {
+    question: "Where are Earthy Stays' properties located?",
+    answer:
+      "Earthy Stays' portfolio spans Goa's coastline, hill destinations, and heritage cities across India, with villas, hotels, and hostels listed on earthystays.com.",
+  },
+  {
+    question: "How do I book a stay with Earthy Stays?",
+    answer:
+      "Browse available villas, hotels, and hostels on earthystays.com, check dates and pricing, and send an inquiry — the Earthy Stays team confirms availability directly.",
+  },
+];
+
 export default function AboutPage() {
   return (
     <div className="container-page py-16 lg:py-24">
+      <FaqJsonLd faqs={faqs} />
       <header className="max-w-3xl">
         <p className="text-xs uppercase tracking-[0.18em] text-terracotta">
           Who we are
@@ -63,6 +88,24 @@ export default function AboutPage() {
             here to make your journey comfortable, authentic, and unforgettable.
           </p>
         </div>
+      </div>
+
+      <div className="mt-20 max-w-3xl">
+        <h2 className="font-display text-2xl sm:text-3xl">
+          Frequently asked questions
+        </h2>
+        <dl className="mt-8 space-y-8">
+          {faqs.map((faq) => (
+            <div key={faq.question}>
+              <dt className="font-semibold text-foreground">
+                {faq.question}
+              </dt>
+              <dd className="mt-2 text-muted-foreground leading-relaxed">
+                {faq.answer}
+              </dd>
+            </div>
+          ))}
+        </dl>
       </div>
 
       <div className="mt-20 flex justify-center">

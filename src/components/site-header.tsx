@@ -37,6 +37,8 @@ const SECONDARY_NAV = [
 
 const PHONE_E164 = "+919657100004";
 const PHONE_DISPLAY = "+91 9657100004";
+const PHONE_2_E164 = "+919657200004";
+const PHONE_2_DISPLAY = "+91 9657200004";
 const WHATSAPP_URL = `https://wa.me/${PHONE_E164.replace("+", "")}`;
 
 function WhatsAppIcon({ className }: { className?: string }) {
@@ -104,6 +106,16 @@ function GetInTouchMenu() {
           >
             <Phone className="h-4 w-4 text-foreground" />
             {PHONE_DISPLAY}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onClick={() => {
+              track("Contact", { method: "phone", source: "header-desktop-alt" });
+              window.location.href = `tel:${PHONE_2_E164}`;
+            }}
+            className="gap-3 px-3 py-2.5 text-sm"
+          >
+            <Phone className="h-4 w-4 text-foreground" />
+            {PHONE_2_DISPLAY}
           </DropdownMenuItem>
           <DropdownMenuItem
             onClick={() => {
@@ -460,6 +472,17 @@ export function SiteHeader({
                 >
                   <Phone className="h-4 w-4" />
                   {PHONE_DISPLAY}
+                </a>
+                <a
+                  href={`tel:${PHONE_2_E164}`}
+                  onClick={() => {
+                    track("Contact", { method: "phone", source: "header-mobile-drawer-alt" });
+                    setOpen(false);
+                  }}
+                  className="flex items-center gap-3 rounded-md px-3 py-3 hover:bg-muted"
+                >
+                  <Phone className="h-4 w-4" />
+                  {PHONE_2_DISPLAY}
                 </a>
                 <a
                   href={WHATSAPP_URL}

@@ -31,6 +31,8 @@ export type BookingListRow = {
   balanceDueRupees: number;
   source: string;
   createdAt: string;
+  checkingOutToday: boolean;
+  checkingOutTomorrow: boolean;
 };
 
 export type BookingsTableProps = {
@@ -325,6 +327,15 @@ export function BookingsTable({
                           <Link href={href} className="block">
                             <span className="block whitespace-nowrap text-xs text-[#2A2A2A]">{formatDate(booking.checkIn)} – {formatDate(booking.checkOut)}</span>
                             <span className="mt-0.5 block text-[11px] text-[#8A8072]">{booking.nights}n</span>
+                            {booking.status !== "CHECKED_OUT" && (booking.checkingOutToday || booking.checkingOutTomorrow) && (
+                              <span
+                                className={`mt-1 inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                                  booking.checkingOutToday ? "bg-[#F5E3CC] text-[#B36B1E]" : "bg-[hsl(38_30%_93%)] text-[#8A8072]"
+                                }`}
+                              >
+                                Checking out {booking.checkingOutToday ? "today" : "tomorrow"}
+                              </span>
+                            )}
                           </Link>
                         </td>
                         <td className="px-4 py-3.5"><Link href={href} className="inline-block">{statusPill(booking.status)}</Link></td>

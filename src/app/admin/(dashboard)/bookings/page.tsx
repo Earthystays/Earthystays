@@ -107,6 +107,7 @@ export default async function BookingsListPage({ searchParams }: { searchParams:
     const property = b.propertyId ? propertyBySlug.get(b.propertyId) : undefined;
     const finalPaise = b.finalBookingAmountPaise ?? b.guestTotalPaise;
     const paidPaise = paidPaiseByBooking.get(b.id) ?? 0;
+    const flags = operationalFlags.get(b.id);
 
     return {
       id: b.id,
@@ -124,6 +125,8 @@ export default async function BookingsListPage({ searchParams }: { searchParams:
       balanceDueRupees: (finalPaise - paidPaise) / 100,
       source: b.bookingSource ? (SOURCE_LABEL[b.bookingSource] ?? b.bookingSource) : "—",
       createdAt: b.createdAt.toISOString(),
+      checkingOutToday: flags?.checkOutToday ?? false,
+      checkingOutTomorrow: flags?.checkOutTomorrow ?? false,
     };
   });
 

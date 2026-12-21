@@ -15,6 +15,11 @@
 export function OrganizationJsonLd() {
   const data = {
     "@context": "https://schema.org",
+    // Stable @id so the WebSite node below can point "publisher" at this
+    // exact entity — ties the two nodes into one brand graph instead of
+    // two disconnected ones, which helps Google disambiguate "Earthy Stays"
+    // from unrelated namesakes (e.g. the Kolkata homestay at earthystays.in).
+    "@id": "https://earthystays.com/#organization",
     // Both types on one node: LodgingBusiness for local-business rich
     // results, Organization so Google can treat it as the site's brand
     // entity (logo, knowledge panel candidacy).
@@ -58,6 +63,9 @@ export function WebSiteJsonLd() {
     "@type": "WebSite",
     name: "Earthy Stays",
     url: "https://earthystays.com",
+    // Points at the Organization node's @id above rather than repeating it
+    // inline, so Google reads WebSite + Organization as one entity.
+    publisher: { "@id": "https://earthystays.com/#organization" },
   };
 
   return (

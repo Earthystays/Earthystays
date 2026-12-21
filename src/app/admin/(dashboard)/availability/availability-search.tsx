@@ -371,9 +371,9 @@ export function AvailabilitySearch({
                               href={`/villas/${websiteSlug}`}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="whitespace-nowrap rounded-full border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted"
+                              className="whitespace-nowrap rounded-full border border-foreground/20 bg-foreground px-2.5 py-1 text-xs font-medium text-background hover:bg-foreground/90"
                             >
-                              Website ↗
+                              View on site ↗
                             </a>
                           ) : null}
                           {!r.property.airbnb_url && !websiteSlug && <span className="text-muted-foreground">—</span>}

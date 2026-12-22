@@ -87,11 +87,6 @@ function otaLabel(url: string): string {
   }
 }
 
-const STATUS_STYLES: Record<AvailabilitySearchResult["status"], string> = {
-  available: "bg-[#E4EAD9] text-[#5D7050]",
-  unavailable: "bg-destructive/10 text-destructive",
-  unknown: "bg-[#F3E6D8] text-[#B8742F]",
-};
 const STATUS_LABEL: Record<AvailabilitySearchResult["status"], string> = {
   available: "Available",
   unavailable: "Unavailable",
@@ -362,7 +357,7 @@ export function AvailabilitySearch({
         <div className="mt-6 grid">
         <section className="min-w-0 overflow-hidden rounded-2xl border border-border bg-card">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[920px] text-sm">
+            <table className="w-full min-w-[760px] text-sm">
               <thead className="bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground">
                 <tr>
                   <th className="whitespace-nowrap px-4 py-3 text-left font-medium">Property</th>
@@ -373,14 +368,13 @@ export function AvailabilitySearch({
                   <th className="whitespace-nowrap px-4 py-3 text-left font-medium">Status</th>
                   <th className="whitespace-nowrap px-4 py-3 text-right font-medium">Nightly</th>
                   <th className="whitespace-nowrap px-4 py-3 text-right font-medium">Total</th>
-                  <th className="whitespace-nowrap px-4 py-3 text-left font-medium">Source</th>
                   <th className="whitespace-nowrap px-4 py-3 text-left font-medium">Listings</th>
                 </tr>
               </thead>
               <tbody>
                 {results.length === 0 && (
                   <tr>
-                    <td colSpan={10} className="px-4 py-8 text-center text-muted-foreground">
+                    <td colSpan={9} className="px-4 py-8 text-center text-muted-foreground">
                       No properties match this guest count / property type.
                     </td>
                   </tr>
@@ -402,8 +396,13 @@ export function AvailabilitySearch({
                         {r.property.max_guests}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3">
-                        <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_STYLES[r.status]}`}>
-                          {STATUS_LABEL[r.status]}
+                        <span
+                          title={`${STATUS_LABEL[r.status]} · ${SOURCE_LABEL[r.source]}${r.note ? ` — ${r.note}` : ""}`}
+                          className={`inline-flex h-6 w-8 items-center justify-center rounded-full text-xs font-semibold ${
+                            r.status === "available" ? "bg-[#E4EAD9] text-[#5D7050]" : "bg-[#F6D8D4] text-[#B84A45]"
+                          }`}
+                        >
+                          {r.status === "available" ? "A" : "NA"}
                         </span>
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-right" data-numeric="true">
@@ -426,10 +425,6 @@ export function AvailabilitySearch({
                             {r.source === "live-price" ? "Visa offer applied" : "after Airbnb offer"}
                           </span>
                         )}
-                      </td>
-                      <td className="px-4 py-3 text-xs text-muted-foreground">
-                        <span className="whitespace-nowrap">{SOURCE_LABEL[r.source]}</span>
-                        {r.note && <span className="mt-0.5 block max-w-[220px] text-[#B8742F]">{r.note}</span>}
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex flex-wrap gap-1.5">

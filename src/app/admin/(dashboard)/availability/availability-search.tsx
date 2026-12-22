@@ -35,6 +35,13 @@ function formatDisplay(s: string): string {
   return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 }
 
+// Locations are stored as "Neighborhood, Region" (e.g. "Candolim, North Goa").
+// The region half is implied by context here, so dropping it keeps labels and
+// the results table short — less to wrap, more room for the columns next to it.
+function shortLocation(location: string): string {
+  return location.split(",")[0].trim();
+}
+
 type SearchedStay = { checkIn: string; checkOut: string; adults: number; children: number };
 
 // Open the Airbnb listing with the searched dates and guests, so it prices the same stay.
@@ -300,7 +307,7 @@ export function AvailabilitySearch({
                 : selectedLocations.length === locations.length
                 ? "All locations"
                 : selectedLocations.length <= 2
-                ? selectedLocations.join(", ")
+                ? selectedLocations.map(shortLocation).join(", ")
                 : `${selectedLocations.length} locations`}
             </span>
             <span className="text-muted-foreground ml-1">▾</span>
@@ -319,7 +326,7 @@ export function AvailabilitySearch({
                 {locations.map((l) => (
                   <label key={l} className="flex items-center gap-2 px-1 py-1 text-sm hover:bg-muted/50 rounded cursor-pointer">
                     <input type="checkbox" checked={selectedLocations.includes(l)} onChange={() => toggleLocation(l)} />
-                    {l}
+                    {shortLocation(l)}
                   </label>
                 ))}
               </div>
@@ -345,8 +352,15 @@ export function AvailabilitySearch({
       )}
       {error && <p className="mt-3 text-sm text-destructive">{error}</p>}
 
+      {/* The grid wrapper (not just min-w-0 on the section) is load-bearing: it's
+          what makes the section a grid ITEM, which is required for its min-w-0 +
+          overflow-hidden to collapse its min-content contribution to the shared
+          admin flex layout — without it, the 920px-wide table forces the whole
+          page wider than the viewport. Same pattern the Bookings/Inquiries pages
+          use for the same reason. */}
       {results && (
-        <div className="mt-6 overflow-hidden rounded-2xl border border-border bg-card">
+        <div className="mt-6 grid">
+        <section className="min-w-0 overflow-hidden rounded-2xl border border-border bg-card">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[920px] text-sm">
               <thead className="bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground">
@@ -379,7 +393,9 @@ export function AvailabilitySearch({
                   return (
                     <tr key={r.property.id} className="border-t border-border align-top">
                       <td className="whitespace-nowrap px-4 py-3 font-medium text-foreground">{r.property.name}</td>
-                      <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">{r.property.location || "—"}</td>
+                      <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
+                        {r.property.location ? shortLocation(r.property.location) : "—"}
+                      </td>
                       <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">{r.property.code}</td>
                       <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">{r.property.property_type}</td>
                       <td className="whitespace-nowrap px-4 py-3 text-right text-muted-foreground" data-numeric="true">
@@ -446,6 +462,7 @@ export function AvailabilitySearch({
               </tbody>
             </table>
           </div>
+        </section>
         </div>
       )}
     </div>

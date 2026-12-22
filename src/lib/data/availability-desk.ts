@@ -36,6 +36,7 @@ export interface AvailabilitySearchParams {
   adults: number;
   children: number;
   propertyTypes?: string[];
+  locations?: string[];
 }
 
 function config() {

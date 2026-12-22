@@ -99,10 +99,12 @@ const SOURCE_LABEL: Record<AvailabilitySearchResult["source"], string> = {
 
 export function AvailabilitySearch({
   propertyTypes,
+  locations,
   websiteSlugByName,
   websiteSlugByAirbnbRoomId,
 }: {
   propertyTypes: string[];
+  locations: string[];
   websiteSlugByName: Record<string, string>;
   websiteSlugByAirbnbRoomId: Record<string, string>;
 }) {
@@ -113,6 +115,12 @@ export function AvailabilitySearch({
   const [children, setChildren] = useState(0);
   const [selectedTypes, setSelectedTypes] = useState<string[]>([]);
   const [typeMenuOpen, setTypeMenuOpen] = useState(false);
+  // North Goa is where almost all inventory sits, so it comes pre-selected —
+  // staff narrow down (or widen out) from there rather than starting empty.
+  const [selectedLocations, setSelectedLocations] = useState<string[]>(() =>
+    locations.filter((l) => /north goa/i.test(l)),
+  );
+  const [locationMenuOpen, setLocationMenuOpen] = useState(false);
   const [results, setResults] = useState<AvailabilitySearchResult[] | null>(null);
   const [searched, setSearched] = useState<SearchedStay | null>(null);
   const [loading, setLoading] = useState(false);
@@ -129,6 +137,10 @@ export function AvailabilitySearch({
     setSelectedTypes((prev) => (prev.includes(type) ? prev.filter((t) => t !== type) : [...prev, type]));
   }
 
+  function toggleLocation(location: string) {
+    setSelectedLocations((prev) => (prev.includes(location) ? prev.filter((l) => l !== location) : [...prev, location]));
+  }
+
   async function handleSearch(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
@@ -138,7 +150,11 @@ export function AvailabilitySearch({
       const res = await fetch("/api/admin/availability", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ checkIn, checkOut, adults, children, propertyTypes: selectedTypes }),
+        body: JSON.stringify({
+          checkIn, checkOut, adults, children,
+          propertyTypes: selectedTypes,
+          locations: selectedLocations,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Search failed");
@@ -157,7 +173,7 @@ export function AvailabilitySearch({
     <div className="mt-8">
       <form
         onSubmit={handleSearch}
-        className="rounded-2xl border border-border bg-card p-5 grid grid-cols-2 md:grid-cols-5 gap-4 items-end"
+        className="rounded-2xl border border-border bg-card p-5 grid grid-cols-2 md:grid-cols-6 gap-4 items-end"
       >
         <div className="col-span-2 relative">
           <label className="block text-xs font-medium text-muted-foreground mb-1">Dates</label>
@@ -271,7 +287,50 @@ export function AvailabilitySearch({
           )}
         </div>
 
-        <div className="col-span-2 md:col-span-5">
+        <div className="relative">
+          <label className="block text-xs font-medium text-muted-foreground mb-1">Location</label>
+          <button
+            type="button"
+            onClick={() => setLocationMenuOpen((v) => !v)}
+            className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-left flex items-center justify-between"
+          >
+            <span className="truncate">
+              {selectedLocations.length === 0
+                ? "All locations"
+                : selectedLocations.length === locations.length
+                ? "All locations"
+                : selectedLocations.length <= 2
+                ? selectedLocations.join(", ")
+                : `${selectedLocations.length} locations`}
+            </span>
+            <span className="text-muted-foreground ml-1">▾</span>
+          </button>
+          {locationMenuOpen && (
+            <div className="absolute z-10 mt-1 w-56 bg-card border border-border rounded-md shadow-lg p-2">
+              <div className="flex justify-between text-xs mb-2 px-1">
+                <button type="button" onClick={() => setSelectedLocations(locations)} className="text-[#5D7050] hover:underline">
+                  Select all
+                </button>
+                <button type="button" onClick={() => setSelectedLocations([])} className="text-muted-foreground hover:underline">
+                  Clear
+                </button>
+              </div>
+              <div className="max-h-56 overflow-y-auto">
+                {locations.map((l) => (
+                  <label key={l} className="flex items-center gap-2 px-1 py-1 text-sm hover:bg-muted/50 rounded cursor-pointer">
+                    <input type="checkbox" checked={selectedLocations.includes(l)} onChange={() => toggleLocation(l)} />
+                    {l}
+                  </label>
+                ))}
+              </div>
+              <Button type="button" size="sm" className="w-full mt-2" onClick={() => setLocationMenuOpen(false)}>
+                Done
+              </Button>
+            </div>
+          )}
+        </div>
+
+        <div className="col-span-2 md:col-span-6">
           <Button type="submit" disabled={loading || nights === 0 || selectedTypes.length === 0}>
             {loading ? "Searching…" : `Search (${nights} night${nights === 1 ? "" : "s"})`}
           </Button>

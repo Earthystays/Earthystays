@@ -20,6 +20,9 @@ export default async function AdminAvailabilityPage() {
     if (!isNaN(na) && !isNaN(nb) && na !== nb) return na - nb;
     return a.localeCompare(b);
   });
+  const locations = Array.from(
+    new Set(properties.map((p) => p.location).filter((l): l is string => !!l)),
+  ).sort((a, b) => a.localeCompare(b));
 
   // Match Availability Desk properties to their live earthystays.com page so
   // the results table can link out to the site, not just Airbnb. The two
@@ -63,6 +66,7 @@ export default async function AdminAvailabilityPage() {
       ) : (
         <AvailabilitySearch
           propertyTypes={propertyTypes}
+          locations={locations}
           websiteSlugByName={websiteSlugByName}
           websiteSlugByAirbnbRoomId={websiteSlugByAirbnbRoomId}
         />

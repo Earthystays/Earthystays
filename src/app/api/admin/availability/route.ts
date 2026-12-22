@@ -7,13 +7,13 @@ export async function POST(req: Request) {
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const body = await req.json();
-  const { checkIn, checkOut, adults, children, propertyTypes } = body;
+  const { checkIn, checkOut, adults, children, propertyTypes, locations } = body;
 
   if (!checkIn || !checkOut) {
     return NextResponse.json({ error: "checkIn and checkOut are required" }, { status: 400 });
   }
 
-  const result = await searchAvailability({ checkIn, checkOut, adults, children, propertyTypes });
+  const result = await searchAvailability({ checkIn, checkOut, adults, children, propertyTypes, locations });
   if ("error" in result) {
     return NextResponse.json({ error: result.error }, { status: 502 });
   }

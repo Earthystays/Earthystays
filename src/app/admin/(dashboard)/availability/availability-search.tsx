@@ -352,6 +352,7 @@ export function AvailabilitySearch({
               <thead className="bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground">
                 <tr>
                   <th className="whitespace-nowrap px-4 py-3 text-left font-medium">Property</th>
+                  <th className="whitespace-nowrap px-4 py-3 text-left font-medium">Location</th>
                   <th className="whitespace-nowrap px-4 py-3 text-left font-medium">Code</th>
                   <th className="whitespace-nowrap px-4 py-3 text-left font-medium">Type</th>
                   <th className="whitespace-nowrap px-4 py-3 text-right font-medium">Guests</th>
@@ -365,7 +366,7 @@ export function AvailabilitySearch({
               <tbody>
                 {results.length === 0 && (
                   <tr>
-                    <td colSpan={9} className="px-4 py-8 text-center text-muted-foreground">
+                    <td colSpan={10} className="px-4 py-8 text-center text-muted-foreground">
                       No properties match this guest count / property type.
                     </td>
                   </tr>
@@ -378,6 +379,7 @@ export function AvailabilitySearch({
                   return (
                     <tr key={r.property.id} className="border-t border-border align-top">
                       <td className="whitespace-nowrap px-4 py-3 font-medium text-foreground">{r.property.name}</td>
+                      <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">{r.property.location || "—"}</td>
                       <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">{r.property.code}</td>
                       <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">{r.property.property_type}</td>
                       <td className="whitespace-nowrap px-4 py-3 text-right text-muted-foreground" data-numeric="true">

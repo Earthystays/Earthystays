@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ExternalLink, Pencil, Search, X } from "lucide-react";
+import NextImage from "next/image";
+import { ExternalLink, ImageOff, Pencil, Search, X } from "lucide-react";
 import type { Villa } from "@/lib/types";
 import { formatINR } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
@@ -234,10 +235,27 @@ export function VillasTable({
                 const host = v.hostId ? hostsById[v.hostId] : undefined;
                 const stateOrDest = v.state || v.destinationSlug.replace(/-/g, " ");
                 const meta = propertyMetaBySlug[v.slug];
+                const airbnbUrl = getAirbnbUrl(v);
+                const cover = v.images?.[0];
                 return (
                 <tr key={v.slug} className="align-top hover:bg-muted/30">
                   <td className="px-5 py-4">
-                    <div className="flex items-start gap-2">
+                    <div className="flex items-start gap-3">
+                      <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-muted">
+                        {cover ? (
+                          <NextImage
+                            src={cover.src}
+                            alt=""
+                            fill
+                            sizes="48px"
+                            className="object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-full w-full items-center justify-center text-muted-foreground/50">
+                            <ImageOff className="h-4 w-4" />
+                          </div>
+                        )}
+                      </div>
                       <div className="min-w-0 flex-1">
                         <p className="truncate font-medium text-foreground">
                           {highlight(v.name, query)}
@@ -267,6 +285,18 @@ export function VillasTable({
                           <span className="text-[11px] text-muted-foreground">
                             {host ? host.name : <em className="not-italic opacity-70">Team-managed</em>}
                           </span>
+                          {airbnbUrl && (
+                            <a
+                              href={airbnbUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title="View on Airbnb"
+                              className="ml-auto inline-flex items-center gap-1 rounded-full border border-[#FF385C]/25 bg-[#FF385C]/[0.06] px-2 py-0.5 text-[10px] font-medium text-[#FF385C] transition-colors hover:bg-[#FF385C]/10"
+                            >
+                              Airbnb
+                              <ExternalLink className="h-2.5 w-2.5" />
+                            </a>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -316,6 +346,11 @@ export function VillasTable({
       </div>
     </div>
   );
+}
+
+/** First listed Airbnb entry in a villa's external listings, if any. */
+function getAirbnbUrl(v: Villa): string | null {
+  return v.externalListings?.find((e) => e.platform.toLowerCase() === "airbnb")?.url ?? null;
 }
 
 /** Wrap matched substring in a yellow highlight chip. */

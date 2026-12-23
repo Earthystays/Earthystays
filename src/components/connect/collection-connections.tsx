@@ -73,9 +73,9 @@ export function CollectionConnections({
             <Sparkles className="h-5 w-5 text-terracotta" aria-hidden="true" />
             Things to do nearby
           </h2>
-          <ul className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <ul className="mt-5 -mx-5 flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-pl-5 px-5 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-4">
             {experiences.map((e) => (
-              <li key={e.slug}>
+              <li key={e.slug} className="w-[68vw] shrink-0 snap-start sm:w-auto sm:shrink">
                 <Link
                   href={experienceHref(e)}
                   className="group flex h-full flex-col overflow-hidden rounded-xl border border-border/60 bg-card transition-colors hover:border-terracotta/40"
@@ -86,7 +86,7 @@ export function CollectionConnections({
                         src={e.image.src}
                         alt={e.image.alt || e.name}
                         fill
-                        sizes="(min-width: 1024px) 22vw, (min-width: 640px) 45vw, 90vw"
+                        sizes="(min-width: 1024px) 22vw, (min-width: 640px) 45vw, 68vw"
                         className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
                       />
                     </div>

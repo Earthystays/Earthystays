@@ -42,6 +42,15 @@ export const destinations: Destination[] = [
           alt: "Quiet beach in South Goa",
         },
       },
+      {
+        slug: "nerul",
+        name: "Nerul",
+        blurb: "A quiet riverside village minutes from Candolim's beaches.",
+        image: {
+          src: "https://images.unsplash.com/photo-1587922546307-776227941871?auto=format&fit=crop&w=1600&q=80",
+          alt: "Riverside village scene in Nerul, Goa",
+        },
+      },
     ],
   },
   {

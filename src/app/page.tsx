@@ -123,7 +123,7 @@ export default async function HomePage() {
       </div>
 
       {/* Destinations — compact strip, right under the search bar */}
-      <section className="container-page py-6 sm:py-10">
+      <section className="container-page !max-w-[88rem] py-6 sm:py-10">
         <SectionHeader
           eyebrow="Where to go"
           title="Locations"

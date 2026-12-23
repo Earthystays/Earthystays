@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { StatusControl } from "./status-control";
 import { InquirySearch } from "./inquiry-search";
+import { SelectionProvider, RowCheckbox, SelectAllCheckbox, BulkActionBar } from "./bulk-select";
 import { getVillaBySlug } from "@/lib/data/villas";
 import { getExperienceBySlug } from "@/lib/data/experiences";
 
@@ -368,7 +369,9 @@ export default async function AdminInquiriesPage({
       <div
         className={`mt-5 grid gap-5 ${selected ? "lg:grid-cols-[minmax(0,1fr)_380px]" : ""}`}
       >
+        <SelectionProvider>
         <section className="min-w-0 overflow-hidden rounded-2xl border border-[hsl(38_18%_88%)] bg-white">
+          <BulkActionBar />
           {visible.length === 0 ? (
             <EmptyState
               message={
@@ -382,6 +385,9 @@ export default async function AdminInquiriesPage({
               <table className="w-full min-w-[760px] text-sm">
                 <thead>
                   <tr className="whitespace-nowrap border-b border-[hsl(38_18%_92%)] text-left text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[#857B6C]">
+                    <th className="w-10 px-4 py-3">
+                      <SelectAllCheckbox ids={visible.map((e) => e.q.id)} />
+                    </th>
                     <th className="px-4 py-3">Guest</th>
                     <th className="px-4 py-3">Property</th>
                     <th className="px-4 py-3">Stay</th>
@@ -439,6 +445,9 @@ export default async function AdminInquiriesPage({
                             : "hover:bg-[hsl(38_30%_97%)]"
                         }`}
                       >
+                        <td className="px-4 py-3">
+                          <RowCheckbox id={e.q.id} label={e.q.name} />
+                        </td>
                         {/* Guest — name, phone, and source as plain text
                             instead of an unlabelled coloured icon. */}
                         <td className="px-4 py-3">
@@ -584,6 +593,7 @@ export default async function AdminInquiriesPage({
             </div>
           )}
         </section>
+        </SelectionProvider>
 
         {selected && (
           <DetailPanel

@@ -195,4 +195,4 @@ export function StatusControl({
   );
 }
 
-export { STATUS_META };
+export { STATUS_META, STATUSES };

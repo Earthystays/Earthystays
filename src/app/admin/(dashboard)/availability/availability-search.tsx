@@ -386,7 +386,12 @@ export function AvailabilitySearch({
                     websiteSlugByName[normalizePropertyName(r.property.name)];
                   return (
                     <tr key={r.property.id} className="border-t border-border align-top">
-                      <td className="whitespace-nowrap px-4 py-3 font-medium text-foreground">{r.property.name}</td>
+                      <td
+                        className="max-w-[200px] truncate px-4 py-3 font-medium text-foreground"
+                        title={r.property.name}
+                      >
+                        {r.property.name}
+                      </td>
                       <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
                         {r.property.location ? shortLocation(r.property.location) : "—"}
                       </td>

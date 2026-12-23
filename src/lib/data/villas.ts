@@ -373,9 +373,39 @@ function isPublic(v: Villa): boolean {
   return !v.status || v.status === "approved";
 }
 
+/**
+ * Collections with an objective rule derivable from the property's own
+ * data auto-include every match, on top of whatever an admin manually
+ * checked on the property form. Relying on the manual checkbox alone was
+ * the bug: most properties never got ticked (e.g. "Pool Villas" was only
+ * showing the handful someone remembered to tag, not every property with
+ * a pool), and a newly added property never appears in these collections
+ * until someone edits it later.
+ *
+ * Collections that need a judgment call rather than a fact about the
+ * property (e.g. "Weekend Escapes" — "under two hours from a major city")
+ * have no rule here and stay manual-only.
+ */
+const AUTO_COLLECTION_RULES: Record<string, (v: Villa) => boolean> = {
+  "pool-villas": (v) =>
+    v.amenities.some((a) => /pool/i.test(a) && !/pool\s*table/i.test(a)),
+  "apartments-and-suites": (v) => v.type === "apartment",
+  "pet-friendly": (v) => v.amenities.some((a) => /pet/i.test(a)),
+  "for-large-groups": (v) => v.maxGuests >= 12,
+  "villas-under-15-000": (v) => v.pricePerNight < 15000,
+};
+
+function withAutoCollections(v: Villa): Villa {
+  const auto = Object.entries(AUTO_COLLECTION_RULES)
+    .filter(([slug, test]) => !v.collections.includes(slug) && test(v))
+    .map(([slug]) => slug);
+  if (auto.length === 0) return v;
+  return { ...v, collections: [...v.collections, ...auto] };
+}
+
 /** Public-facing loader — every guest surface goes through this. */
 function loadVillas(): Villa[] {
-  return loadAllVillas().filter(isPublic);
+  return loadAllVillas().filter(isPublic).map(withAutoCollections);
 }
 
 export function getVillas(): Villa[] {

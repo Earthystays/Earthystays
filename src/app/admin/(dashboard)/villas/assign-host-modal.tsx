@@ -70,12 +70,11 @@ export function AssignHostButton({
           <button
             type="button"
             title={host ? `Managed by ${host.name}` : "Assign a host"}
-            className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
           />
         }
       >
-        {host ? <UserRound className="h-3.5 w-3.5" /> : <UserPlus className="h-3.5 w-3.5" />}
-        {host ? "Host" : "Assign"}
+        {host ? <UserRound className="h-4 w-4" /> : <UserPlus className="h-4 w-4" />}
       </DialogTrigger>
 
       <DialogContent className="!max-w-md p-6">

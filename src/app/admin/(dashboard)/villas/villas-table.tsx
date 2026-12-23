@@ -317,12 +317,12 @@ export function VillasTable({
                     <BookableCell slug={v.slug} initialBookable={meta?.isBookable ?? null} />
                   </td>
                   <td className="px-5 py-4">
-                    <div className="flex items-center justify-end gap-1">
+                    <div className="flex shrink-0 items-center justify-end gap-0.5">
                       <Link
                         href={`/villas/${v.slug}`}
                         target="_blank"
                         title="View on public site"
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
                       >
                         <ExternalLink className="h-4 w-4" />
                       </Link>
@@ -330,7 +330,7 @@ export function VillasTable({
                       <Link
                         href={`/admin/villas/${v.slug}/edit`}
                         title="Edit"
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-terracotta hover:bg-muted"
+                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-terracotta hover:bg-muted"
                       >
                         <Pencil className="h-4 w-4" />
                       </Link>

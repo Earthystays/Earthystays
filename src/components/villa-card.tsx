@@ -56,7 +56,7 @@ export function VillaCard({
           <MapPin className="h-3 w-3 shrink-0" />
           <span className="truncate">{location}</span>
         </div>
-        <h3 className="mt-1.5 font-title font-semibold text-xl leading-snug text-foreground">{villa.name}</h3>
+        <h3 className="mt-1.5 line-clamp-1 font-title font-semibold text-xl leading-snug text-foreground">{villa.name}</h3>
         <p className="mt-1 line-clamp-1 text-sm text-muted-foreground">{villa.tagline}</p>
 
         <div className="mt-4 flex items-center gap-2 text-xs font-medium text-muted-foreground">

@@ -19,7 +19,7 @@ const VillaSchema = z.object({
     .min(2)
     .regex(/^[a-z0-9-]+$/, "Slug: lowercase letters, numbers, dashes only"),
   propertyType: z.enum(["villa", "apartment", "hotel", "hostel"]).default("villa"),
-  name: z.string().min(2),
+  name: z.string().min(2).max(60),
   tagline: z.string().min(5),
   description: z.string().min(20),
   destinationSlug: z.string().min(2),

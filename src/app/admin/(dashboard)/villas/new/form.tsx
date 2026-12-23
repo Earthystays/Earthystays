@@ -209,6 +209,12 @@ export function NewVillaForm({
   const [propertyType, setPropertyType] = useState<PropertyType>(
     v?.propertyType ?? "villa",
   );
+  // Matches the host self-listing wizard's title cap (listing-wizard.tsx) —
+  // one limit for "property name" everywhere it's entered, so a title that's
+  // fine on the host side never turns into an overflowing column or card on
+  // the admin/guest side.
+  const NAME_MAX = 60;
+  const [nameLength, setNameLength] = useState(v?.name?.length ?? 0);
   const isMultiUnit = propertyType === "hotel" || propertyType === "hostel";
   const isLast = step === STEPS.length - 1;
 
@@ -511,8 +517,20 @@ export function NewVillaForm({
         <div className="grid gap-8 lg:grid-cols-[1.05fr_1fr]">
           <Section title="Property information">
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field name="name" label="Property name" error={state.fieldErrors?.name}>
-                <Input name="name" required placeholder="Casa Azul" defaultValue={v?.name ?? ""} />
+              <Field
+                name="name"
+                label="Property name"
+                hint={`${nameLength}/${NAME_MAX} characters`}
+                error={state.fieldErrors?.name}
+              >
+                <Input
+                  name="name"
+                  required
+                  maxLength={NAME_MAX}
+                  placeholder="Casa Azul"
+                  defaultValue={v?.name ?? ""}
+                  onChange={(e) => setNameLength(e.target.value.length)}
+                />
               </Field>
               <Field name="slug" label="Slug (URL)" hint="lowercase, dashes only" error={state.fieldErrors?.slug}>
                 <Input

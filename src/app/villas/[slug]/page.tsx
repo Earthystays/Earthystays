@@ -256,10 +256,11 @@ export async function PropertyDetail({ slug }: { slug: string }) {
     tabs.push({ id: "experiences", label: "Experiences" });
   }
   if (
-    villa.cancellationPolicy &&
-    (villa.cancellationPolicy.preset || villa.cancellationPolicy.description)
+    villa.houseRules.length > 0 ||
+    (villa.cancellationPolicy &&
+      (villa.cancellationPolicy.preset || villa.cancellationPolicy.description))
   ) {
-    tabs.push({ id: "refund-policy", label: "Refund Policy" });
+    tabs.push({ id: "refund-policy", label: "Rules & Refund Policy" });
   }
   tabs.push({ id: "location", label: "Location" });
   tabs.push({ id: "reviews", label: "Reviews" });
@@ -399,16 +400,6 @@ export async function PropertyDetail({ slug }: { slug: string }) {
             ) : (
               <SpacesGrid images={villa.images} slug={villa.slug} />
             )}
-            {villa.houseRules.length > 0 && (
-              <div className="mt-6">
-                <h3 className="text-sm font-medium text-foreground">House rules</h3>
-                <ul className="mt-2 space-y-1.5 text-sm text-muted-foreground">
-                  {villa.houseRules.map((r) => (
-                    <li key={r}>· {r}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
           </Section>
 
           {/* SLEEPING ARRANGEMENT — villas/apartments only. Hotels & hostels
@@ -522,22 +513,50 @@ export async function PropertyDetail({ slug }: { slug: string }) {
             </Section>
           )}
 
-          {/* REFUND POLICY */}
-          {villa.cancellationPolicy &&
-            (villa.cancellationPolicy.preset || villa.cancellationPolicy.description) && (
-              <Section id="refund-policy" title="Refund Policy">
-                {villa.cancellationPolicy.preset && (
-                  <Badge variant="secondary" className="rounded-full px-3 py-1 capitalize">
-                    {villa.cancellationPolicy.preset}
-                  </Badge>
+          {/* RULES & REFUND POLICY */}
+          {(villa.houseRules.length > 0 ||
+            (villa.cancellationPolicy &&
+              (villa.cancellationPolicy.preset || villa.cancellationPolicy.description))) && (
+            <Section id="refund-policy" title="Rules & Refund Policy">
+              <div className="grid gap-x-10 gap-y-9 sm:grid-cols-2">
+                {villa.houseRules.length > 0 && (
+                  <div>
+                    <h3 className="font-title text-base font-semibold text-foreground">
+                      House Rules
+                    </h3>
+                    <ul className="mt-4 space-y-3">
+                      {villa.houseRules.map((r) => (
+                        <li key={r} className="flex items-start gap-3 text-[15px] leading-relaxed text-foreground">
+                          <span className="mt-2.5 h-1 w-1 shrink-0 rounded-full bg-terracotta" />
+                          <span>{r}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 )}
-                {villa.cancellationPolicy.description && (
-                  <p className="mt-4 whitespace-pre-line text-sm text-muted-foreground leading-relaxed">
-                    {villa.cancellationPolicy.description}
-                  </p>
-                )}
-              </Section>
-            )}
+                {villa.cancellationPolicy &&
+                  (villa.cancellationPolicy.preset || villa.cancellationPolicy.description) && (
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <h3 className="font-title text-base font-semibold text-foreground">
+                          Refund Policy
+                        </h3>
+                        {villa.cancellationPolicy.preset && (
+                          <Badge variant="secondary" className="rounded-full px-2.5 py-0.5 text-xs capitalize">
+                            {villa.cancellationPolicy.preset}
+                          </Badge>
+                        )}
+                      </div>
+                      {villa.cancellationPolicy.description && (
+                        <p className="mt-4 whitespace-pre-line text-[15px] leading-relaxed text-foreground">
+                          {villa.cancellationPolicy.description}
+                        </p>
+                      )}
+                    </div>
+                  )}
+              </div>
+            </Section>
+          )}
 
           {/* LOCATION */}
           <Section id="location" title="Location">

@@ -90,17 +90,26 @@ export function ExperiencesAdmin({
         </div>
       </div>
 
-      <div className="mt-6 overflow-hidden rounded-2xl border border-border/60">
-        <table className="w-full text-sm">
+      <div className="mt-6 overflow-x-auto rounded-2xl border border-border/60">
+        <table className="w-full text-sm table-fixed">
+          <colgroup>
+            <col className="w-[28%]" />
+            <col className="w-[12%]" />
+            <col className="w-[14%]" />
+            <col className="w-[12%]" />
+            <col className="w-[12%]" />
+            <col className="w-[10%]" />
+            <col className="w-[12%]" />
+          </colgroup>
           <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
             <tr>
-              <th className="px-4 py-3">Experience</th>
-              <th className="px-4 py-3">Status</th>
-              <th className="px-4 py-3">Category</th>
-              <th className="px-4 py-3">City</th>
-              <th className="px-4 py-3">Price</th>
-              <th className="px-4 py-3">Views</th>
-              <th className="px-4 py-3 text-right">Actions</th>
+              <th className="whitespace-nowrap px-4 py-3">Experience</th>
+              <th className="whitespace-nowrap px-4 py-3">Status</th>
+              <th className="whitespace-nowrap px-4 py-3">Category</th>
+              <th className="whitespace-nowrap px-4 py-3">City</th>
+              <th className="whitespace-nowrap px-4 py-3">Price</th>
+              <th className="whitespace-nowrap px-4 py-3">Views</th>
+              <th className="whitespace-nowrap px-4 py-3 text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border/60">
@@ -253,7 +262,7 @@ function StatusBadge({ status }: { status: ExperienceStatus }) {
     archived: "bg-muted text-muted-foreground",
   };
   return (
-    <span className={`rounded-full px-2.5 py-1 text-xs font-medium capitalize ${map[status]}`}>
+    <span className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium capitalize ${map[status]}`}>
       {status}
     </span>
   );

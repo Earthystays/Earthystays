@@ -87,7 +87,7 @@ export default async function ApartmentsPage({
   }
 
   return (
-    <div className="bg-[#FAF8F5]">
+    <div className="bg-white">
     <div className="container-page !max-w-[1600px] py-8 lg:px-8 lg:py-12">
       <BreadcrumbJsonLd
         items={[

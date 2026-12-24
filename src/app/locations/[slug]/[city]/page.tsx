@@ -127,7 +127,7 @@ export default async function CityPage({ params, searchParams }: PageProps) {
   ];
 
   return (
-    <div className="bg-[#FAF8F5]">
+    <div className="bg-white">
       <DestinationViewTracker stateSlug={state.slug} citySlug={cityData.slug} />
       <BreadcrumbJsonLd items={crumbs} />
       <ItemListJsonLd

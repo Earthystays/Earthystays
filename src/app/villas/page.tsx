@@ -15,6 +15,7 @@ import {
 import { destinations } from "@/lib/data/locations";
 import { SortDropdown } from "@/components/sort-dropdown";
 import { getCurrentUser } from "@/lib/session";
+import { getDb } from "@/db/client";
 import { propertyPath } from "@/lib/property-url";
 import { PaginationLinks, LISTING_PAGE_SIZE } from "@/components/pagination-links";
 
@@ -54,8 +55,26 @@ export default async function VillasPage({ searchParams }: { searchParams: Searc
     maxPrice: readNumber(sp.maxPrice),
     amenities: readStringArray(sp.amenity),
     sort: typeof sp.sort === "string" ? (sp.sort as Filters["sort"]) : undefined,
+    q: typeof sp.q === "string" ? sp.q : undefined,
   };
-  const results = searchVillas(filters);
+
+  // Property codes only live in Postgres (never on the public site — see
+  // properties.code) — only fetched when a search is actually in play, and
+  // falls back to name/location-only matching if the query fails, same
+  // defensive pattern as the homepage hero search.
+  const codeBySlug = new Map<string, string | null>();
+  if (filters.q) {
+    try {
+      const rows = await getDb().query.properties.findMany({
+        columns: { slug: true, code: true },
+      });
+      for (const r of rows) codeBySlug.set(r.slug, r.code);
+    } catch (err) {
+      console.error("[villas] failed to load property codes:", err);
+    }
+  }
+
+  const results = searchVillas(filters, { codeBySlug });
   // "Earthy Recommends" rhythm: ONE editorial card after every 6 standard
   // listings, capped below 15% of the page, never adjacent. Picks come from
   // admin-flagged `featured` villas; any beyond the cap render as standard
@@ -132,6 +151,7 @@ export default async function VillasPage({ searchParams }: { searchParams: Searc
           destinations={destinations}
           priceMin={bounds.min}
           priceMax={bounds.max}
+          showSearch
         />
         <SortDropdown currentSort={filters.sort ?? "featured"} />
       </div>
@@ -144,6 +164,7 @@ export default async function VillasPage({ searchParams }: { searchParams: Searc
             destinations={destinations}
             priceMin={bounds.min}
             priceMax={bounds.max}
+            showSearch
           />
         </div>
 

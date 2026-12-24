@@ -12,6 +12,7 @@ import {
   Users,
   MapPin,
   Leaf,
+  Search,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -36,6 +37,7 @@ export function VillaFiltersSidebar({
   defaultExpanded = true,
   basePath = "/villas",
   showLocationFilter = true,
+  showSearch = false,
 }: {
   amenities: string[];
   destinations: Array<{ slug: string; name: string }>;
@@ -46,6 +48,8 @@ export function VillaFiltersSidebar({
   basePath?: string;
   /** Hide the "Location" section — irrelevant on a page already scoped to one place. */
   showLocationFilter?: boolean;
+  /** Show the name/city/code search box — only where the page actually reads `?q=`. */
+  showSearch?: boolean;
 }) {
   const router = useRouter();
   const sp = useSearchParams();
@@ -59,7 +63,9 @@ export function VillaFiltersSidebar({
   const initialRooms = Number(sp.get("rooms") ?? 0) || 0;
   const initialGuests = Number(sp.get("guests") ?? 0) || 0;
   const initialAmens = sp.getAll("amenity");
+  const initialQ = sp.get("q") ?? "";
 
+  const [query, setQuery] = useState<string>(initialQ);
   const [range, setRange] = useState<[number, number]>([
     clamp(urlMin, sliderMin, sliderMax),
     clamp(urlMax, sliderMin, sliderMax),
@@ -126,6 +132,21 @@ export function VillaFiltersSidebar({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected]);
 
+  // Debounced so each keystroke doesn't trigger a server round-trip —
+  // pushes the URL (and re-filters server-side) 400ms after typing stops.
+  useEffect(() => {
+    if (query === initialQ) return;
+    const id = setTimeout(() => {
+      push((p) => {
+        const trimmed = query.trim();
+        if (trimmed) p.set("q", trimmed);
+        else p.delete("q");
+      });
+    }, 400);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query]);
+
   function onSliderChange(values: number | readonly number[]) {
     const arr = Array.isArray(values) ? values : [values as number, values as number];
     const lo = (arr[0] as number) ?? sliderMin;
@@ -157,6 +178,7 @@ export function VillaFiltersSidebar({
     setRooms(0);
     setGuests(0);
     setSelected([]);
+    setQuery("");
     startTransition(() => router.push(basePath));
   }
 
@@ -180,6 +202,7 @@ export function VillaFiltersSidebar({
     (rooms > 0 ? 1 : 0) +
     (guests > 0 ? 1 : 0) +
     (destinationActive ? 1 : 0) +
+    (showSearch && initialQ ? 1 : 0) +
     selected.length;
 
   return (
@@ -197,6 +220,29 @@ export function VillaFiltersSidebar({
           <RotateCcw className="h-3 w-3" />
         </button>
       </div>
+
+      {/* SEARCH — name, city, or property code (code never shown, only matched) */}
+      {showSearch && (
+        <section className="border-b border-border/40 py-5">
+          <div className="flex items-center gap-3">
+            <IconChip>
+              <Search className="h-4 w-4" strokeWidth={1.5} />
+            </IconChip>
+            <div className="flex-1">
+              <div className="text-sm font-medium text-foreground">Search</div>
+              <div className="text-[11.5px] text-muted-foreground">Villa name or city</div>
+            </div>
+          </div>
+          <Input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Try “Casa Azul” or “North Goa”…"
+            className="mt-3 h-10 rounded-lg bg-background"
+            aria-label="Search villas by name or city"
+          />
+        </section>
+      )}
 
       {/* PRICE */}
       <section className="border-b border-border/40 py-5">

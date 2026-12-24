@@ -24,6 +24,7 @@ export function MobileFiltersDrawer({
   alwaysVisible = false,
   basePath = "/villas",
   showLocationFilter = true,
+  showSearch = false,
 }: {
   amenities: string[];
   destinations: Array<{ slug: string; name: string }>;
@@ -35,6 +36,8 @@ export function MobileFiltersDrawer({
   basePath?: string;
   /** Hide the "Location" section — irrelevant on a page already scoped to one place. */
   showLocationFilter?: boolean;
+  /** Show the name/city/code search box — only where the page actually reads `?q=`. */
+  showSearch?: boolean;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -69,6 +72,7 @@ export function MobileFiltersDrawer({
             defaultExpanded={false}
             basePath={basePath}
             showLocationFilter={showLocationFilter}
+            showSearch={showSearch}
           />
         </div>
       </SheetContent>

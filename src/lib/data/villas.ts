@@ -553,6 +553,8 @@ export type VillaFilters = {
   maxPrice?: number;
   amenities?: string[];
   sort?: "featured" | "price-asc" | "price-desc" | "rating";
+  /** Free-text match against name, city/state, or (via `opts.codeBySlug`) property code. */
+  q?: string;
 };
 
 export function getVillasByType(type: "villa" | "apartment") {
@@ -585,7 +587,17 @@ export function getPriceBounds(): { min: number; max: number } {
   return { min: 1000, max: 100000 };
 }
 
-export function searchVillas(filters: VillaFilters = {}) {
+/**
+ * `codeBySlug` is passed in rather than looked up here: property codes live
+ * only in Postgres (see properties.code), and this data layer stays
+ * synchronous/DB-free so every other caller (sitemap, locations, etc.)
+ * keeps working without a connection. Callers that want code matching
+ * fetch the map themselves (see /villas/page.tsx) and hand it in.
+ */
+export function searchVillas(
+  filters: VillaFilters = {},
+  opts: { codeBySlug?: Map<string, string | null | undefined> } = {},
+) {
   let results = loadVillas();
   if (filters.type) {
     results = results.filter((v) => (v.type ?? "villa") === filters.type);
@@ -620,6 +632,14 @@ export function searchVillas(filters: VillaFilters = {}) {
     results = results.filter((v) =>
       filters.amenities!.every((a) => v.amenities.includes(a as never))
     );
+  }
+  const q = filters.q?.trim().toLowerCase();
+  if (q) {
+    results = results.filter((v) => {
+      const loc = [v.city, v.state].filter(Boolean).join(", ").toLowerCase();
+      const code = opts.codeBySlug?.get(v.slug)?.toLowerCase() ?? "";
+      return v.name.toLowerCase().includes(q) || loc.includes(q) || code.includes(q);
+    });
   }
   switch (filters.sort) {
     case "price-asc":

@@ -26,6 +26,7 @@ import { OrganizationJsonLd, WebSiteJsonLd } from "@/components/jsonld-organizat
 import { LocationChipsFilter } from "@/components/location-chips-filter";
 import { getBanners } from "@/lib/data/banners";
 import { getCurrentUser } from "@/lib/session";
+import { getDb } from "@/db/client";
 import { AvailableOnStrip } from "@/components/available-on-strip";
 import { WhyEarthyStays } from "@/components/why-earthy-stays";
 import { BrandVideoSection } from "@/components/brand-video-section";
@@ -57,7 +58,22 @@ export default async function HomePage() {
     bathrooms: v.bathrooms,
     maxGuests: v.maxGuests,
   }));
-  const user = await getCurrentUser();
+  // slug → admin-assigned property code, so the hero search can also match
+  // a property code (never displayed — see properties.code). Supplementary:
+  // if the query fails, the homepage should still render rather than 500,
+  // same fallback as the admin villas list's own property-metadata query.
+  const codeBySlug = new Map<string, string | null>();
+  const [user] = await Promise.all([
+    getCurrentUser(),
+    getDb()
+      .query.properties.findMany({ columns: { slug: true, code: true } })
+      .then((rows) => {
+        for (const r of rows) codeBySlug.set(r.slug, r.code);
+      })
+      .catch((err) => {
+        console.error("[homepage] failed to load property codes:", err);
+      }),
+  ]);
   const wishlist = new Set(user?.wishlist ?? []);
 
   const allVillas = getVillas();
@@ -118,6 +134,7 @@ export default async function HomePage() {
             city: v.city,
             state: v.state,
             stateSlug: v.destinationSlug,
+            code: codeBySlug.get(v.slug),
           }))}
         />
       </div>

@@ -28,6 +28,12 @@ export type SearchVilla = {
   state?: string;
   /** URL slug for the state — required to build /villas?state= links. */
   stateSlug?: string;
+  /**
+   * Admin-assigned property code (e.g. "ES-GA-123"), used only to match
+   * search queries — never rendered. Lets staff/repeat guests who know a
+   * property's code jump straight to it.
+   */
+  code?: string | null;
 };
 
 type DestSuggestion = {
@@ -302,8 +308,10 @@ export function SearchBar({
 
 /**
  * Typeahead for the location/villa field. Lets the guest type a villa
- * name, a city, or a destination. Selecting a villa navigates straight
- * to that villa's page; selecting a destination filters the listing.
+ * name, a city, a destination, or a property code. Selecting a villa
+ * navigates straight to that villa's page; selecting a destination
+ * filters the listing. Property codes only drive matching — they are
+ * never displayed, per the admin-only convention on `properties.code`.
  */
 function SearchCombobox({
   destinations,
@@ -377,12 +385,15 @@ function SearchCombobox({
       name: d.name,
       region: d.region,
     }));
-    const villaItems: VillaSuggestion[] = villas.map((v) => ({
-      kind: "villa",
-      slug: v.slug,
-      name: v.name,
-      loc: [v.city, v.state].filter(Boolean).join(", "),
-    }));
+    const villaItems: (VillaSuggestion & { code?: string | null })[] = villas.map(
+      (v) => ({
+        kind: "villa",
+        slug: v.slug,
+        name: v.name,
+        loc: [v.city, v.state].filter(Boolean).join(", "),
+        code: v.code,
+      }),
+    );
 
     if (!q) {
       // No query — quick-picks: top cities (where most stock lives)
@@ -400,7 +411,10 @@ function SearchCombobox({
         d.name.toLowerCase().includes(q) || d.region.toLowerCase().includes(q),
     );
     const matchingVillas = villaItems.filter(
-      (v) => v.name.toLowerCase().includes(q) || v.loc.toLowerCase().includes(q),
+      (v) =>
+        v.name.toLowerCase().includes(q) ||
+        v.loc.toLowerCase().includes(q) ||
+        (v.code ?? "").toLowerCase().includes(q),
     );
 
     return [

@@ -68,7 +68,7 @@ export function generateStaticParams() {
 export default async function ArticlePage({ params }: PageProps) {
   const { slug } = await params;
 
-  let article = getPublishedArticleBySlug(slug);
+  const article = getPublishedArticleBySlug(slug);
   if (!article) {
     // Old slug? 301 to the canonical URL so links never break (spec §35).
     const byOld = getArticleByPreviousSlug(slug);

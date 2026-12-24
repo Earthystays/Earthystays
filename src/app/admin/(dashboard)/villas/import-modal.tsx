@@ -170,7 +170,7 @@ export function ImportListingButton() {
                 Import a listing
               </DialogTitle>
               <DialogDescription className="mt-1 !text-sm text-muted-foreground">
-                Paste a link from a booking site. We'll pull what we can and open
+                Paste a link from a booking site. We&apos;ll pull what we can and open
                 the edit form pre-filled — you finish the rest.
               </DialogDescription>
             </div>
@@ -246,7 +246,7 @@ export function ImportListingButton() {
 
           <div className="grid gap-2.5 rounded-lg border border-border/60 bg-muted/30 px-4 py-3">
             <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              What we'll try to pull
+              What we&apos;ll try to pull
             </p>
             <ul className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs text-foreground">
               <li className="flex items-center gap-1.5">

@@ -30,12 +30,18 @@ export default async function AdminVillasPage({
   // internal name) for the Bookable column — surfaced here so an admin can
   // see at a glance which live properties are missing it, the usual reason
   // a property silently never appears in the New Booking property picker.
-  const propertyRows = await getDb().query.properties.findMany({
-    columns: { slug: true, isBookable: true, code: true, internalName: true },
-  });
+  // This is supplementary: if the query fails (e.g. a DB hiccup), the page
+  // should still render the villa list rather than 500 the whole screen.
   const propertyMetaBySlug: Record<string, PropertyMeta> = {};
-  for (const p of propertyRows) {
-    propertyMetaBySlug[p.slug] = { isBookable: p.isBookable, code: p.code, internalName: p.internalName };
+  try {
+    const propertyRows = await getDb().query.properties.findMany({
+      columns: { slug: true, isBookable: true, code: true, internalName: true },
+    });
+    for (const p of propertyRows) {
+      propertyMetaBySlug[p.slug] = { isBookable: p.isBookable, code: p.code, internalName: p.internalName };
+    }
+  } catch (err) {
+    console.error("[admin/villas] failed to load property metadata:", err);
   }
 
   const sp = await searchParams;

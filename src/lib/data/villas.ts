@@ -80,7 +80,6 @@ const SEED: Villa[] = [
       "90 minutes from Mumbai",
     ],
     images: [
-      { src: "https://images.unsplash.com/photo-1518302057166-c990a3585cc3?auto=format&fit=crop&w=1600&q=80", alt: "Hillside villa exterior" },
       { src: "https://images.unsplash.com/photo-1571508601891-ca5e7a713859?auto=format&fit=crop&w=1600&q=80", alt: "Infinity pool with valley view" },
       { src: "https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=1600&q=80", alt: "Living room with valley view" },
       { src: "https://images.unsplash.com/photo-1616594039964-ae9021a400a0?auto=format&fit=crop&w=1600&q=80", alt: "Suite at the Banyan House" },

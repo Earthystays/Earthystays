@@ -752,7 +752,11 @@ function PipelineDonut({
   const cy = size / 2;
   const circumference = 2 * Math.PI * r;
   const sum = segments.reduce((s, x) => s + x.value, 0) || 1;
-  let acc = 0;
+  const offsets: number[] = [];
+  segments.reduce((acc, seg) => {
+    offsets.push(acc);
+    return acc + (seg.value / sum) * circumference;
+  }, 0);
   return (
     <div className="relative" style={{ width: size, height: size }}>
       <svg width={size} height={size} className="-rotate-90">
@@ -768,8 +772,7 @@ function PipelineDonut({
           const frac = seg.value / sum;
           const len = frac * circumference;
           const dasharray = `${len} ${circumference}`;
-          const dashoffset = -acc;
-          acc += len;
+          const dashoffset = -offsets[i];
           if (seg.value === 0) return null;
           return (
             <circle

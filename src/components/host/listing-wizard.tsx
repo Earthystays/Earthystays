@@ -506,7 +506,7 @@ export function ListingWizard({
               </div>
               <p className="text-sm text-muted-foreground">
                 No commission is charged in this phase — the Earthy Stays concierge confirms
-                every booking with you before it's final.
+                every booking with you before it&apos;s final.
               </p>
             </div>
           </StepShell>
@@ -589,7 +589,7 @@ export function ListingWizard({
               </div>
             </div>
             <p className="mt-4 text-sm text-muted-foreground">
-              By submitting you confirm you're authorised to list this property and agree to
+              By submitting you confirm you&apos;re authorised to list this property and agree to
               Earthy Stays reviewing and curating your listing before publication.
             </p>
           </StepShell>

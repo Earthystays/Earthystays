@@ -31,6 +31,9 @@ const STAY_INFO_MATCHERS: Array<{ keywords: string[]; label: string }> = [
   },
   { keywords: ["self check-in"], label: "Self check-in" },
   { keywords: ["smoking allowed"], label: "Smoking allowed" },
+  { keywords: ["mobile network", "network coverage", "cellular"], label: "Mobile network connectivity" },
+  { keywords: ["food restriction", "dietary"], label: "Food restrictions noted" },
+  { keywords: ["property layout", "floor plan"], label: "Property layout details available" },
 ];
 
 /** `merged` should already be deduplicated amenities+facilities, in their

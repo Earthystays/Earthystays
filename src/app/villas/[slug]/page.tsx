@@ -518,18 +518,22 @@ export async function PropertyDetail({ slug }: { slug: string }) {
             </Section>
           )}
 
-          {/* RULES & POLICIES */}
+          {/* RULES & POLICIES — self-contained heading (serif title, accent
+              underline, subtitle) so it doesn't need the generic Section
+              wrapper's title; kept as its own scroll-anchored <section> so
+              the sticky nav's scrollspy still targets #refund-policy. */}
           {(villa.houseRules.length > 0 ||
             (villa.cancellationPolicy &&
               (villa.cancellationPolicy.preset || villa.cancellationPolicy.description)) ||
             stayInfoItems.length > 0) && (
-            <Section id="refund-policy" title="Rules & Policies">
+            <section id="refund-policy" className="scroll-mt-44">
               <RulesAndPolicies
                 houseRules={villa.houseRules}
                 cancellationPolicy={villa.cancellationPolicy}
                 stayInfo={stayInfoItems}
+                maxGuests={villa.maxGuests}
               />
-            </Section>
+            </section>
           )}
 
           {/* LOCATION */}

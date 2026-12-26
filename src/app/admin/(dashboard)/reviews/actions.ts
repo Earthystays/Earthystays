@@ -7,7 +7,7 @@ import { readJson, writeJson } from "@/lib/storage";
 import type { GuestType, ReviewSource, StoredReview } from "@/lib/data/reviews";
 import { getVillaBySlug } from "@/lib/data/villas";
 
-const SOURCE_SET = new Set<ReviewSource>(["direct", "google", "airbnb", "booking"]);
+const SOURCE_SET = new Set<ReviewSource>(["direct", "google", "airbnb", "booking", "makemytrip", "goibibo"]);
 
 function readSource(v: FormDataEntryValue | null): ReviewSource {
   return typeof v === "string" && SOURCE_SET.has(v as ReviewSource)

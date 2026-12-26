@@ -75,6 +75,8 @@ const SOURCE_META: Record<string, { label: string; dot: string }> = {
   google: { label: "Google", dot: "#4285F4" },
   airbnb: { label: "Airbnb", dot: "#FF385C" },
   booking: { label: "Booking.com", dot: "#003B95" },
+  makemytrip: { label: "MakeMyTrip", dot: "#E7131A" },
+  goibibo: { label: "Goibibo", dot: "#F26722" },
 };
 
 function SourceBadge({ source }: { source?: string }) {

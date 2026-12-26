@@ -6,7 +6,7 @@
 
 export type GuestType = "Family" | "Couple" | "Friends" | "Corporate" | "Solo";
 
-export type ReviewSource = "direct" | "google" | "airbnb" | "booking";
+export type ReviewSource = "direct" | "google" | "airbnb" | "booking" | "makemytrip" | "goibibo";
 
 export type ReviewStatus = "pending" | "approved" | "rejected" | "spam";
 

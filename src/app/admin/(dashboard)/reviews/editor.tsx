@@ -425,6 +425,8 @@ function ReviewForm({
             <option value="google">Google</option>
             <option value="airbnb">Airbnb</option>
             <option value="booking">Booking.com</option>
+            <option value="makemytrip">MakeMyTrip</option>
+            <option value="goibibo">Goibibo</option>
           </select>
           <p className="text-[11px] text-muted-foreground">
             Imported reviews show the platform&apos;s badge on the villa page — paste the

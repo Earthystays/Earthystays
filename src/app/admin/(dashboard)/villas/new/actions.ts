@@ -34,6 +34,15 @@ const VillaSchema = z.object({
   facilities: z.array(z.string()).default([]),
   highlights: z.array(z.string()).default([]),
   houseRules: z.array(z.string()).default([]),
+  bedroomDetails: z
+    .array(
+      z.object({
+        label: z.string().min(1),
+        bedType: z.string().optional(),
+        ensuite: z.boolean().optional(),
+      }),
+    )
+    .default([]),
   confirmationEmailNote: z.string().optional(),
   images: z
     .array(
@@ -54,6 +63,14 @@ const VillaSchema = z.object({
     .enum(["flexible", "moderate", "strict", "custom"])
     .optional(),
   cancellationDescription: z.string().optional(),
+  refundTiers: z
+    .array(
+      z.object({
+        daysBeforeCheckIn: z.coerce.number().int().min(0),
+        refundPercent: z.coerce.number().min(0).max(100),
+      }),
+    )
+    .default([]),
   mealsPreset: z
     .enum([
       "self-catering",
@@ -184,6 +201,52 @@ function parseExternalListingsJson(raw: string | undefined | null) {
   }
 }
 
+function parseBedroomDetailsJson(
+  raw: string | undefined | null,
+): { label: string; bedType?: string; ensuite?: boolean }[] {
+  if (!raw) return [];
+  try {
+    const arr = JSON.parse(raw);
+    if (!Array.isArray(arr)) return [];
+    return arr
+      .filter(
+        (x): x is { label: string; bedType?: string; ensuite?: boolean } =>
+          x && typeof x.label === "string" && x.label.trim(),
+      )
+      .map((x) => ({
+        label: x.label.trim(),
+        bedType:
+          typeof x.bedType === "string" && x.bedType.trim() ? x.bedType.trim() : undefined,
+        ensuite: x.ensuite === true,
+      }));
+  } catch {
+    return [];
+  }
+}
+
+function parseRefundTiersJson(
+  raw: string | undefined | null,
+): { daysBeforeCheckIn: number; refundPercent: number }[] {
+  if (!raw) return [];
+  try {
+    const arr = JSON.parse(raw);
+    if (!Array.isArray(arr)) return [];
+    return arr
+      .filter(
+        (x) =>
+          x &&
+          Number.isFinite(Number(x.daysBeforeCheckIn)) &&
+          Number.isFinite(Number(x.refundPercent)),
+      )
+      .map((x) => ({
+        daysBeforeCheckIn: Math.max(0, Math.floor(Number(x.daysBeforeCheckIn))),
+        refundPercent: Math.min(100, Math.max(0, Number(x.refundPercent))),
+      }));
+  } catch {
+    return [];
+  }
+}
+
 function parseFaqsJson(raw: string | undefined | null): { question: string; answer: string }[] {
   if (!raw) return [];
   try {
@@ -221,6 +284,7 @@ export type AddVillaValues = {
   customFacilities: string;
   highlights: string;
   houseRules: string;
+  bedroomDetails: { label: string; bedType?: string; ensuite?: boolean }[];
   confirmationEmailNote: string;
   locationNote: string;
   state: string;
@@ -230,6 +294,7 @@ export type AddVillaValues = {
   googlePlaceId: string;
   cancellationPreset: string;
   cancellationDescription: string;
+  refundTiers: { daysBeforeCheckIn: number; refundPercent: number }[];
   mealsPreset: string;
   mealsDescription: string;
   videoSrc: string;
@@ -282,6 +347,7 @@ export async function addVilla(
     facilities: Array.from(new Set([...presetFacilities, ...customFacilities])),
     highlights: parseLines(form.get("highlights") as string),
     houseRules: parseLines(form.get("houseRules") as string),
+    bedroomDetails: parseBedroomDetailsJson(form.get("bedroomDetailsJson") as string),
     confirmationEmailNote: String(form.get("confirmationEmailNote") ?? "").trim() || undefined,
     images: parseImagesJson(form.get("imagesJson") as string),
     locationNote: String(form.get("locationNote") ?? "").trim(),
@@ -292,6 +358,7 @@ export async function addVilla(
     googlePlaceId: String(form.get("googlePlaceId") ?? "").trim() || undefined,
     cancellationPreset: (form.get("cancellationPreset") as string) || undefined,
     cancellationDescription: String(form.get("cancellationDescription") ?? "").trim() || undefined,
+    refundTiers: parseRefundTiersJson(form.get("refundTiersJson") as string),
     mealsPreset: (form.get("mealsPreset") as string) || undefined,
     mealsDescription: String(form.get("mealsDescription") ?? "").trim() || undefined,
     videoSrc: String(form.get("videoSrc") ?? "").trim(),
@@ -324,6 +391,7 @@ export async function addVilla(
     customFacilities: String(form.get("customFacilities") ?? ""),
     highlights: String(form.get("highlights") ?? ""),
     houseRules: String(form.get("houseRules") ?? ""),
+    bedroomDetails: raw.bedroomDetails,
     confirmationEmailNote: String(form.get("confirmationEmailNote") ?? ""),
     locationNote: raw.locationNote,
     state: raw.state ?? "",
@@ -333,6 +401,7 @@ export async function addVilla(
     googlePlaceId: raw.googlePlaceId ?? "",
     cancellationPreset: raw.cancellationPreset ?? "",
     cancellationDescription: raw.cancellationDescription ?? "",
+    refundTiers: raw.refundTiers,
     mealsPreset: raw.mealsPreset ?? "",
     mealsDescription: raw.mealsDescription ?? "",
     videoSrc: raw.videoSrc,
@@ -384,6 +453,7 @@ export async function addVilla(
     facilities: d.facilities.length > 0 ? d.facilities : undefined,
     highlights: d.highlights,
     houseRules: d.houseRules,
+    bedroomDetails: d.bedroomDetails.length > 0 ? d.bedroomDetails : undefined,
     confirmationEmailNote: d.confirmationEmailNote,
     images: d.images,
     locationNote: d.locationNote,
@@ -393,10 +463,11 @@ export async function addVilla(
     longitude: typeof d.longitude === "number" ? d.longitude : undefined,
     googlePlaceId: d.googlePlaceId || undefined,
     cancellationPolicy:
-      d.cancellationPreset || d.cancellationDescription
+      d.cancellationPreset || d.cancellationDescription || d.refundTiers.length > 0
         ? {
             preset: d.cancellationPreset,
             description: d.cancellationDescription,
+            refundTiers: d.refundTiers.length > 0 ? d.refundTiers : undefined,
           }
         : undefined,
     meals:

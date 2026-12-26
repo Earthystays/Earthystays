@@ -44,6 +44,7 @@ export function villaToFormValues(
     customFacilities: facilitiesCustom.join(", "),
     highlights: villa.highlights.join("\n"),
     houseRules: villa.houseRules.join("\n"),
+    bedroomDetails: villa.bedroomDetails ?? [],
     confirmationEmailNote: villa.confirmationEmailNote ?? "",
     locationNote: villa.locationNote,
     state: villa.state ?? "",
@@ -53,6 +54,7 @@ export function villaToFormValues(
     googlePlaceId: villa.googlePlaceId ?? "",
     cancellationPreset: villa.cancellationPolicy?.preset ?? "",
     cancellationDescription: villa.cancellationPolicy?.description ?? "",
+    refundTiers: villa.cancellationPolicy?.refundTiers ?? [],
     mealsPreset: villa.meals?.preset ?? "",
     mealsDescription: villa.meals?.description ?? "",
     videoSrc:

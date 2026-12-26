@@ -11,6 +11,27 @@ export type Amenity = string;
 
 export type PropertyType = "villa" | "apartment" | "hotel" | "hostel";
 
+/** Per-bedroom detail for the Sleeping Arrangement section — optional and
+ *  additive. When a property has none of these, Sleeping Arrangement falls
+ *  back to showing only the total bedroom/bathroom counts. */
+export type BedroomDetail = {
+  /** e.g. "Bedroom 1" — admin-editable so suites can be relabelled. */
+  label: string;
+  /** Free text, e.g. "1 King Bed" or "2 Twin Beds". */
+  bedType?: string;
+  /** Attached/ensuite bathroom. */
+  ensuite?: boolean;
+};
+
+/** A single refund-percentage threshold for the Cancellation Policy modal's
+ *  visual timeline. A property can have several, each marking "this refund
+ *  % applies once you're at least N days before check-in" — the modal sorts
+ *  them and derives the day ranges shown to guests. */
+export type RefundTier = {
+  daysBeforeCheckIn: number;
+  refundPercent: number;
+};
+
 /* ─────────────────────────────────────────────────────────────────────────
  * Accommodation units (Hotel + Hostel expansion — Phase A)
  *
@@ -162,6 +183,9 @@ export type Villa = {
   highlights: string[];
   images: Image[];
   houseRules: string[];
+  /** Per-bedroom bed type / ensuite info for Sleeping Arrangement. Optional —
+   *  when absent, that section shows bedroom/bathroom counts only. */
+  bedroomDetails?: BedroomDetail[];
   /** Optional extra note appended to the booking confirmation email for
    *  this property (e.g. arrival instructions, parking info). House rules
    *  above are included in that email automatically — this is for anything
@@ -177,6 +201,9 @@ export type Villa = {
   cancellationPolicy?: {
     preset?: "flexible" | "moderate" | "strict" | "custom";
     description?: string;
+    /** Optional structured refund timeline for the Cancellation Policy
+     *  modal. When absent, the modal shows `description` as plain text. */
+    refundTiers?: RefundTier[];
   };
   meals?: {
     preset?:

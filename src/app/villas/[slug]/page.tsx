@@ -9,7 +9,6 @@ import { VillaGallery } from "@/components/villa-gallery";
 import { VillaCard } from "@/components/villa-card";
 import { InquiryForm } from "@/components/inquiry-form";
 import { ConnectWithHost } from "@/components/connect-with-host";
-import { Badge } from "@/components/ui/badge";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { DetailTabs, type DetailTab } from "@/components/detail-tabs";
 import { VillaVideo } from "@/components/villa-video";
@@ -45,6 +44,8 @@ import { slugify } from "@/lib/slug";
 import { getCurrentUser } from "@/lib/session";
 import { PropertyHighlights } from "@/components/property/property-highlights";
 import { PropertySleeping } from "@/components/property/property-sleeping";
+import { RulesAndPolicies } from "@/components/property/rules-and-policies";
+import { buildStayInfoItems } from "@/lib/stay-info";
 
 type PageProps = { params: Promise<{ slug: string }> };
 
@@ -231,6 +232,21 @@ export async function PropertyDetail({ slug }: { slug: string }) {
     a.toLowerCase().includes("pet"),
   );
 
+  // Amenities + facilities, deduplicated — shared by the Amenities section
+  // and the Stay Information derivation below.
+  const mergedAmenities: string[] = [];
+  {
+    const seen = new Set<string>();
+    for (const name of [...villa.amenities, ...(villa.facilities ?? [])]) {
+      const key = name.toLowerCase().trim();
+      if (!seen.has(key)) {
+        seen.add(key);
+        mergedAmenities.push(name);
+      }
+    }
+  }
+  const stayInfoItems = buildStayInfoItems(mergedAmenities);
+
   // Hotel/hostel listings surface their room/dorm types where a villa shows
   // its "Spaces". Everything else on the page is shared.
   const isHotel = villa.type === "hotel";
@@ -258,9 +274,10 @@ export async function PropertyDetail({ slug }: { slug: string }) {
   if (
     villa.houseRules.length > 0 ||
     (villa.cancellationPolicy &&
-      (villa.cancellationPolicy.preset || villa.cancellationPolicy.description))
+      (villa.cancellationPolicy.preset || villa.cancellationPolicy.description)) ||
+    stayInfoItems.length > 0
   ) {
-    tabs.push({ id: "refund-policy", label: "Rules & Refund Policy" });
+    tabs.push({ id: "refund-policy", label: "Rules & Policies" });
   }
   tabs.push({ id: "location", label: "Location" });
   tabs.push({ id: "reviews", label: "Reviews" });
@@ -398,7 +415,7 @@ export async function PropertyDetail({ slug }: { slug: string }) {
                 blockedByUnit={blockedByUnit}
               />
             ) : (
-              <SpacesGrid images={villa.images} slug={villa.slug} />
+              <SpacesGrid images={villa.images} />
             )}
           </Section>
 
@@ -409,7 +426,7 @@ export async function PropertyDetail({ slug }: { slug: string }) {
               <PropertySleeping
                 bedrooms={villa.bedrooms}
                 bathrooms={villa.bathrooms}
-                images={villa.images}
+                bedroomDetails={villa.bedroomDetails}
               />
             </Section>
           )}
@@ -417,19 +434,7 @@ export async function PropertyDetail({ slug }: { slug: string }) {
           {/* AMENITIES (merged: amenities + facilities, deduplicated) */}
           <Section id="amenities" title="Amenities">
             {(() => {
-              const merged: string[] = [];
-              const seen = new Set<string>();
-              for (const name of [
-                ...villa.amenities,
-                ...(villa.facilities ?? []),
-              ]) {
-                const key = name.toLowerCase().trim();
-                if (!seen.has(key)) {
-                  seen.add(key);
-                  merged.push(name);
-                }
-              }
-              const items = merged.map((name) => {
+              const items = mergedAmenities.map((name) => {
                 const Icon = getAmenityIcon(name);
                 return {
                   name,
@@ -513,48 +518,17 @@ export async function PropertyDetail({ slug }: { slug: string }) {
             </Section>
           )}
 
-          {/* RULES & REFUND POLICY */}
+          {/* RULES & POLICIES */}
           {(villa.houseRules.length > 0 ||
             (villa.cancellationPolicy &&
-              (villa.cancellationPolicy.preset || villa.cancellationPolicy.description))) && (
-            <Section id="refund-policy" title="Rules & Refund Policy">
-              <div className="grid gap-x-10 gap-y-9 sm:grid-cols-2">
-                {villa.houseRules.length > 0 && (
-                  <div>
-                    <h3 className="font-title text-base font-semibold text-foreground">
-                      House Rules
-                    </h3>
-                    <ul className="mt-4 space-y-3">
-                      {villa.houseRules.map((r) => (
-                        <li key={r} className="flex items-start gap-3 text-[15px] leading-relaxed text-foreground">
-                          <span className="mt-2.5 h-1 w-1 shrink-0 rounded-full bg-terracotta" />
-                          <span>{r}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-                {villa.cancellationPolicy &&
-                  (villa.cancellationPolicy.preset || villa.cancellationPolicy.description) && (
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2.5">
-                        <h3 className="font-title text-base font-semibold text-foreground">
-                          Refund Policy
-                        </h3>
-                        {villa.cancellationPolicy.preset && (
-                          <Badge variant="secondary" className="rounded-full px-2.5 py-0.5 text-xs capitalize">
-                            {villa.cancellationPolicy.preset}
-                          </Badge>
-                        )}
-                      </div>
-                      {villa.cancellationPolicy.description && (
-                        <p className="mt-4 whitespace-pre-line text-[15px] leading-relaxed text-foreground">
-                          {villa.cancellationPolicy.description}
-                        </p>
-                      )}
-                    </div>
-                  )}
-              </div>
+              (villa.cancellationPolicy.preset || villa.cancellationPolicy.description)) ||
+            stayInfoItems.length > 0) && (
+            <Section id="refund-policy" title="Rules & Policies">
+              <RulesAndPolicies
+                houseRules={villa.houseRules}
+                cancellationPolicy={villa.cancellationPolicy}
+                stayInfo={stayInfoItems}
+              />
             </Section>
           )}
 

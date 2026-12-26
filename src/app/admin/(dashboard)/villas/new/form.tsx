@@ -10,6 +10,8 @@ import { VideoInput } from "@/components/video-input";
 import { BrochureUploader } from "@/components/brochure-uploader";
 import { FaqEditor } from "@/components/faq-editor";
 import { ExternalListingsEditor } from "@/components/external-listings-editor";
+import { BedroomDetailsEditor } from "@/components/bedroom-details-editor";
+import { RefundTiersEditor } from "@/components/refund-tiers-editor";
 import {
   AlertTriangle,
   Check,
@@ -149,10 +151,24 @@ function snapshotForm(formEl: HTMLFormElement): Partial<AddVillaValues> {
   const fd = new FormData(formEl);
   const obj: Record<string, unknown> = {};
   for (const [key, value] of fd.entries()) {
-    if (key === "imagesJson" || key === "faqsJson" || key === "externalListingsJson") {
+    if (
+      key === "imagesJson" ||
+      key === "faqsJson" ||
+      key === "externalListingsJson" ||
+      key === "bedroomDetailsJson" ||
+      key === "refundTiersJson"
+    ) {
       try {
         obj[
-          key === "imagesJson" ? "images" : key === "faqsJson" ? "faqs" : "externalListings"
+          key === "imagesJson"
+            ? "images"
+            : key === "faqsJson"
+              ? "faqs"
+              : key === "externalListingsJson"
+                ? "externalListings"
+                : key === "bedroomDetailsJson"
+                  ? "bedroomDetails"
+                  : "refundTiers"
         ] = JSON.parse(String(value));
       } catch {
         // ignore malformed JSON snapshots
@@ -553,6 +569,13 @@ export function NewVillaForm({
                 <Input name="maxGuests" type="number" min={1} required defaultValue={v?.maxGuests ?? "8"} />
               </Field>
             </div>
+            <Field
+              name="bedroomDetailsJson"
+              label="Bedroom details (optional)"
+              hint="Bed type + ensuite per bedroom, shown on the guest-facing Sleeping Arrangement cards. Leave empty to just show the bedroom/bathroom count above."
+            >
+              <BedroomDetailsEditor name="bedroomDetailsJson" initial={v?.bedroomDetails ?? []} />
+            </Field>
           </Section>
 
           <Section title="Description">
@@ -1121,6 +1144,13 @@ export function NewVillaForm({
               rows={4}
               placeholder="Describe your cancellation terms in plain language."
             />
+          </Field>
+          <Field
+            name="refundTiersJson"
+            label="Refund timeline (optional)"
+            hint="Adds a visual tiered refund timeline to the guest-facing Cancellation Policy modal, in addition to the text above."
+          >
+            <RefundTiersEditor name="refundTiersJson" initial={v?.refundTiers ?? []} />
           </Field>
         </Section>
 

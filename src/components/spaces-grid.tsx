@@ -1,11 +1,15 @@
+"use client";
+
 import Image from "next/image";
-import Link from "next/link";
+import { useState } from "react";
 import type { Image as VillaImage } from "@/lib/types";
 import { categorizePhoto } from "@/lib/photo-categories";
+import { SpaceGalleryModal } from "@/components/property/space-gallery-modal";
 
 type Space = {
   tag: string;
   cover: VillaImage;
+  images: VillaImage[];
   count: number;
 };
 
@@ -38,9 +42,10 @@ function buildSpaces(images: VillaImage[]): Space[] {
   for (const img of images) {
     const tag = (img.tag && img.tag.trim()) || categorizePhoto(img.alt);
     if (!map.has(tag)) {
-      map.set(tag, { tag, cover: img, count: 1 });
+      map.set(tag, { tag, cover: img, images: [img], count: 1 });
     } else {
       const s = map.get(tag)!;
+      s.images.push(img);
       s.count += 1;
     }
   }
@@ -57,15 +62,12 @@ function buildSpaces(images: VillaImage[]): Space[] {
   return list;
 }
 
-export function SpacesGrid({
-  images,
-  slug,
-}: {
-  images: VillaImage[];
-  slug: string;
-}) {
+export function SpacesGrid({ images }: { images: VillaImage[] }) {
   const spaces = buildSpaces(images);
+  const [openTag, setOpenTag] = useState<string | null>(null);
   if (spaces.length === 0) return null;
+
+  const openSpace = spaces.find((s) => s.tag === openTag);
 
   return (
     // overflow-hidden on the outer wrapper is defensive: it prevents the
@@ -81,10 +83,11 @@ export function SpacesGrid({
       </p>
       <div className="mt-5 flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {spaces.map((space) => (
-          <Link
+          <button
             key={space.tag}
-            href={`/villas/${slug}/photos?tag=${encodeURIComponent(space.tag)}`}
-            className="group relative aspect-[4/3] w-[68vw] max-w-[280px] shrink-0 snap-start overflow-hidden rounded-xl bg-muted sm:w-[42vw] sm:max-w-none lg:w-[calc((100%-1.5rem)/3)]"
+            type="button"
+            onClick={() => setOpenTag(space.tag)}
+            className="group relative aspect-[4/3] w-[68vw] max-w-[280px] shrink-0 snap-start overflow-hidden rounded-xl bg-muted text-left sm:w-[42vw] sm:max-w-none lg:w-[calc((100%-1.5rem)/3)]"
           >
             <Image
               src={space.cover.src}
@@ -101,9 +104,18 @@ export function SpacesGrid({
                 </p>
               )}
             </div>
-          </Link>
+          </button>
         ))}
       </div>
+
+      {openSpace && (
+        <SpaceGalleryModal
+          open={!!openTag}
+          onOpenChange={(o) => setOpenTag(o ? openSpace.tag : null)}
+          tag={openSpace.tag}
+          images={openSpace.images}
+        />
+      )}
     </div>
   );
 }

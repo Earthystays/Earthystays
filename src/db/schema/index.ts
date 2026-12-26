@@ -47,5 +47,24 @@ export * from "./booking-payments";
 // Guest Review Automation (Phase 1) — post-checkout review-request tracking.
 export * from "./review-requests";
 
+// Phase 2 — Query & Marketing Management System (Milestone 1).
+export * from "./staff";
+export * from "./communication-accounts";
+export * from "./leads";
+export * from "./lead-activities";
+
+// Milestone 2 — Enquiry Details & Staff Workflow (follow-up tracking).
+export * from "./lead-follow-ups";
+
+// Milestone 3 — Property Matching & AI Assistance.
+export * from "./ai-drafts";
+export * from "./saved-replies";
+
+// Milestone 4 — Marketing Contacts & Broadcast Manager.
+export * from "./marketing-contacts";
+export * from "./marketing-consent-events";
+export * from "./campaigns";
+export * from "./campaign-recipients";
+
 // Re-export the money/rate helpers so callers can `import { money } from "@/db/schema"`.
 export * from "./_shared";

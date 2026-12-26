@@ -1,0 +1,108 @@
+/**
+ * Query & Marketing Management System — INTEGRATION tests (Milestone 6, QA).
+ *
+ * Skipped automatically when DATABASE_URL is unset, same convention as
+ * smoke.integration.test.ts and booking/service.integration.test.ts. Locks
+ * in, as automated regressions, three guarantees Milestones 4-5 verified
+ * manually in the browser:
+ *
+ *   1. Duplicate campaign recipients are impossible — marketing_contacts
+ *      has a DB-level unique index on phoneNormalized, not just an
+ *      application-level check.
+ *   2. Opting a contact out excludes it from a freshly-resolved segment
+ *      immediately — the consent gate is structural, not skippable.
+ *   3. Submitting a website enquiry twice for the same phone within the
+ *      dedup window creates exactly one lead, not two.
+ *
+ * Each test seeds its own uniquely-prefixed test data and deletes it
+ * afterward — no residue left on the dev branch.
+ */
+import { afterAll, afterEach, describe, expect, it } from "vitest";
+import { eq, inArray } from "drizzle-orm";
+import { closeDb, getDb } from "./client";
+import * as schema from "./schema";
+import { setContactConsent } from "../lib/queries/contacts";
+import { resolveSegment } from "../lib/queries/segments";
+import { createLeadFromWebsiteInquiry } from "../lib/queries/website-leads";
+import type { StoredInquiry } from "../app/api/inquiries/route";
+
+const HAS_DB = !!process.env.DATABASE_URL;
+const RUN = Date.now();
+
+function testInquiry(overrides: Partial<StoredInquiry> = {}): StoredInquiry {
+  return {
+    id: `inq_it_${RUN}_${Math.random().toString(36).slice(2, 8)}`,
+    kind: "guest",
+    name: "IT Guest",
+    phone: "9000000001",
+    createdAt: new Date().toISOString(),
+    ...overrides,
+  };
+}
+
+describe.skipIf(!HAS_DB)("query & marketing management (integration)", () => {
+  afterEach(async () => {
+    const db = getDb();
+    // Leads created by the website-dedup test.
+    const leads = await db.query.leads.findMany({ where: eq(schema.leads.phoneNormalized, "919000000001") });
+    for (const l of leads) {
+      await db.delete(schema.leadActivities).where(eq(schema.leadActivities.leadId, l.id));
+      await db.delete(schema.leads).where(eq(schema.leads.id, l.id));
+    }
+    // Contacts created directly by the unique-index/consent tests, PLUS the
+    // one createLeadFromWebsiteInquiry's createLead() call best-effort
+    // auto-creates via upsertContactFromLead() for 919000000001 — missing
+    // that second source was a real residue bug caught in Milestone 6 QA.
+    const contacts = await db.query.marketingContacts.findMany({
+      where: inArray(schema.marketingContacts.phoneNormalized, ["919000000001", "919000000002"]),
+    });
+    for (const c of contacts) {
+      await db.delete(schema.marketingConsentEvents).where(eq(schema.marketingConsentEvents.contactId, c.id));
+      await db.delete(schema.marketingContacts).where(eq(schema.marketingContacts.id, c.id));
+    }
+  });
+
+  afterAll(async () => {
+    await closeDb();
+  });
+
+  it("rejects a second marketing_contacts row for the same phone number", async () => {
+    const db = getDb();
+    await db.insert(schema.marketingContacts).values({ phoneNormalized: "919000000002", name: "IT Contact 1" });
+    await expect(
+      db.insert(schema.marketingContacts).values({ phoneNormalized: "919000000002", name: "IT Contact 2" }),
+    ).rejects.toThrow();
+  });
+
+  it("excludes a contact from a freshly-resolved segment immediately after opt-out", async () => {
+    const db = getDb();
+    const [contact] = await db
+      .insert(schema.marketingContacts)
+      .values({ phoneNormalized: "919000000002", name: "IT Consent Contact" })
+      .returning();
+
+    await setContactConsent(contact.id, { isOptedIn: true, source: "integration-test" });
+    const optedIn = await resolveSegment("all_opted_in");
+    expect(optedIn.some((c) => c.id === contact.id)).toBe(true);
+
+    await setContactConsent(contact.id, { isOptedIn: false, source: "integration-test" });
+    const optedOut = await resolveSegment("all_opted_in");
+    expect(optedOut.some((c) => c.id === contact.id)).toBe(false);
+  });
+
+  it("creates exactly one lead for two website enquiries from the same phone within the dedup window", async () => {
+    const db = getDb();
+    await createLeadFromWebsiteInquiry(testInquiry());
+    await createLeadFromWebsiteInquiry(testInquiry({ name: "IT Guest Repeat" }));
+
+    const leads = await db.query.leads.findMany({ where: eq(schema.leads.phoneNormalized, "919000000001") });
+    expect(leads).toHaveLength(1);
+  });
+
+  it("never creates a lead for a partner (host-acquisition) enquiry", async () => {
+    const db = getDb();
+    await createLeadFromWebsiteInquiry(testInquiry({ kind: "partner", phone: "9000000003" }));
+    const leads = await db.query.leads.findMany({ where: eq(schema.leads.phoneNormalized, "919000000003") });
+    expect(leads).toHaveLength(0);
+  });
+});

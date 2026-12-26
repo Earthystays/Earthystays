@@ -1,0 +1,77 @@
+/**
+ * Add-Enquiry validation tests — Milestone 1. Pure, no database.
+ */
+import { describe, expect, it } from "vitest";
+import { createLeadSchema, updateLeadStatusSchema } from "./validation";
+
+describe("createLeadSchema", () => {
+  const base = { guestName: "Rahul Sharma", phone: "+91 98765 43210", channel: "whatsapp" as const };
+
+  it("accepts a minimal valid lead", () => {
+    const result = createLeadSchema.safeParse(base);
+    expect(result.success).toBe(true);
+  });
+
+  it("rejects a too-short name", () => {
+    const result = createLeadSchema.safeParse({ ...base, guestName: "R" });
+    expect(result.success).toBe(false);
+  });
+
+  it("rejects a too-short phone number", () => {
+    const result = createLeadSchema.safeParse({ ...base, phone: "12345" });
+    expect(result.success).toBe(false);
+  });
+
+  it("rejects an unknown channel", () => {
+    const result = createLeadSchema.safeParse({ ...base, channel: "carrier-pigeon" });
+    expect(result.success).toBe(false);
+  });
+
+  it("accepts an empty-string email (form default) as absent", () => {
+    const result = createLeadSchema.safeParse({ ...base, email: "" });
+    expect(result.success).toBe(true);
+  });
+
+  it("rejects a malformed email", () => {
+    const result = createLeadSchema.safeParse({ ...base, email: "not-an-email" });
+    expect(result.success).toBe(false);
+  });
+
+  it("coerces numeric-looking string fields", () => {
+    const result = createLeadSchema.safeParse({
+      ...base,
+      adultsCount: "4",
+      bedrooms: "3",
+      budgetPerNightRupees: "20000",
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.adultsCount).toBe(4);
+      expect(result.data.bedrooms).toBe(3);
+      expect(result.data.budgetPerNightRupees).toBe(20000);
+    }
+  });
+});
+
+describe("updateLeadStatusSchema", () => {
+  it("accepts a known status", () => {
+    const result = updateLeadStatusSchema.safeParse({
+      id: "123e4567-e89b-12d3-a456-426614174000",
+      status: "FOLLOW_UP",
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it("rejects an unknown status", () => {
+    const result = updateLeadStatusSchema.safeParse({
+      id: "123e4567-e89b-12d3-a456-426614174000",
+      status: "ARCHIVED",
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it("rejects a non-uuid id", () => {
+    const result = updateLeadStatusSchema.safeParse({ id: "not-a-uuid", status: "NEW" });
+    expect(result.success).toBe(false);
+  });
+});

@@ -1,0 +1,755 @@
+"use client";
+
+import { useMemo, useRef, useState, useTransition } from "react";
+import Link from "next/link";
+import { toast } from "sonner";
+import { ArrowLeft, Copy, Paperclip, ExternalLink } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import type { LeadRow, LeadActivityRow, LeadFollowUpRow, AiDraftRow, SavedReplyRow } from "@/db/schema";
+import { LeadStatusControl } from "../status-control";
+import { LeadAssignControl, type StaffOption } from "../assign-control";
+import { CHANNEL_LABEL, type LeadChannel } from "../lead-meta";
+import { TIMELINE_ENTRY_TYPES, TIMELINE_ENTRY_LABEL, AI_DRAFT_STATUSES } from "@/lib/queries/validation";
+import type { PropertyMatch } from "@/lib/queries/property-matching";
+import { buildPrompt, PROMPT_TEMPLATE_LABEL, type AiPromptTemplate } from "@/lib/queries/ai-prompt";
+import { renderReplyTemplate, QUICK_REPLY_CATEGORY_LABEL } from "@/lib/queries/quick-reply-render";
+import {
+  addTimelineEntryAction,
+  createFollowUpAction,
+  completeFollowUpAction,
+  rescheduleFollowUpAction,
+  shareSelectedPropertiesAction,
+  createAiDraftAction,
+  updateAiDraftStatusAction,
+  markAiDraftSentAction,
+} from "./actions";
+
+type AccountOption = { id: string; name: string; kind: "whatsapp" | "instagram" };
+
+const DATE_LONG = new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+const DATE_TIME = new Intl.DateTimeFormat("en-IN", {
+  day: "2-digit",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+const ENTRY_TONE: Record<string, string> = {
+  created: "bg-[hsl(38_18%_92%)] text-[#8A8072]",
+  status_changed: "bg-[hsl(38_18%_92%)] text-[#8A8072]",
+  assigned: "bg-[hsl(38_18%_92%)] text-[#8A8072]",
+  note: "bg-[#F0E6D4] text-[#8E6B45]",
+  incoming_message: "bg-[#D8E9DD] text-[#3E6B4C]",
+  outgoing_message: "bg-[#EDE5F7] text-[#6B5091]",
+  property_shared: "bg-[#F5E3CC] text-[#B36B1E]",
+  price_shared: "bg-[#F5E3CC] text-[#B36B1E]",
+  follow_up_logged: "bg-[#F9DAC8] text-[#D9855A]",
+};
+
+function entryLabel(a: LeadActivityRow): string {
+  switch (a.type) {
+    case "created":
+      return "Enquiry created";
+    case "status_changed":
+      return `Status: ${a.fromStatus ?? "—"} → ${a.toStatus}`;
+    case "assigned":
+      return "Assignment changed";
+    default:
+      return TIMELINE_ENTRY_LABEL[a.type as keyof typeof TIMELINE_ENTRY_LABEL] ?? a.type;
+  }
+}
+
+export function LeadDetailView({
+  lead,
+  timeline,
+  followUps,
+  staff,
+  accounts,
+  matches,
+  aiDrafts,
+  savedReplies,
+}: {
+  lead: LeadRow;
+  timeline: LeadActivityRow[];
+  followUps: LeadFollowUpRow[];
+  staff: StaffOption[];
+  accounts: AccountOption[];
+  matches: PropertyMatch[];
+  aiDrafts: AiDraftRow[];
+  savedReplies: SavedReplyRow[];
+}) {
+  const staffById = new Map(staff.map((s) => [s.id, s]));
+  const openFollowUps = followUps.filter((f) => !f.isCompleted);
+  const completedFollowUps = followUps.filter((f) => f.isCompleted);
+
+  return (
+    <div>
+      <Link
+        href="/admin/queries"
+        className="inline-flex items-center gap-1.5 text-xs text-[#8A8072] hover:text-[#4A4235]"
+      >
+        <ArrowLeft className="h-3.5 w-3.5" />
+        Back to Queries
+      </Link>
+
+      <header className="mt-3 flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="admin-page-title">{lead.guestName}</h1>
+          <p className="admin-subtitle mt-1">
+            {lead.leadNumber} <span className="text-[#C4BCAD]">·</span> {lead.phone}
+          </p>
+        </div>
+        <div className="flex items-center gap-3">
+          <LeadAssignControl leadId={lead.id} staff={staff} initialStaffId={lead.assignedStaffId} />
+          <LeadStatusControl id={lead.id} initialStatus={lead.status} />
+        </div>
+      </header>
+
+      <div className="mt-6 grid gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
+        <div className="grid gap-5">
+          <GuestDetailsCard lead={lead} accounts={accounts} />
+          <TimelineCard
+            leadId={lead.id}
+            timeline={timeline}
+            staffById={staffById}
+            staff={staff}
+            savedReplies={savedReplies}
+            lead={lead}
+          />
+        </div>
+        <div className="grid gap-5">
+          <FollowUpsCard
+            leadId={lead.id}
+            open={openFollowUps}
+            completed={completedFollowUps}
+            staff={staff}
+            staffById={staffById}
+            defaultStaffId={lead.assignedStaffId}
+          />
+          <PropertyMatchingCard leadId={lead.id} matches={matches} />
+          <AiAssistantCard leadId={lead.id} lead={lead} matches={matches} drafts={aiDrafts} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Row({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div className="flex items-start justify-between gap-3 text-xs">
+      <dt className="shrink-0 text-[#8A8072]">{label}</dt>
+      <dd className="min-w-0 flex-1 text-right text-[#2A2A2A]">{value}</dd>
+    </div>
+  );
+}
+
+function GuestDetailsCard({ lead, accounts }: { lead: LeadRow; accounts: AccountOption[] }) {
+  const account = lead.communicationAccountId
+    ? accounts.find((a) => a.id === lead.communicationAccountId)
+    : undefined;
+  const nights =
+    lead.checkIn && lead.checkOut
+      ? Math.max(0, Math.round((new Date(lead.checkOut).getTime() - new Date(lead.checkIn).getTime()) / 86400000))
+      : 0;
+
+  return (
+    <section className="rounded-2xl border border-[hsl(38_18%_88%)] bg-white p-5">
+      <h2 className="font-display text-base">Guest Details</h2>
+      <dl className="mt-3 space-y-2">
+        <Row label="Phone" value={lead.phone} />
+        <Row label="Email" value={lead.email || "—"} />
+        <Row label="Source" value={`${CHANNEL_LABEL[lead.channel as LeadChannel]}${account ? ` · ${account.name}` : ""}`} />
+        <Row
+          label="Stay"
+          value={
+            lead.checkIn && lead.checkOut
+              ? `${DATE_LONG.format(new Date(lead.checkIn))} – ${DATE_LONG.format(new Date(lead.checkOut))} (${nights}n)`
+              : "Flexible"
+          }
+        />
+        <Row
+          label="Guests"
+          value={[lead.adultsCount ? `${lead.adultsCount} adults` : null, lead.childrenCount ? `${lead.childrenCount} children` : null]
+            .filter(Boolean)
+            .join(", ") || "—"}
+        />
+        <Row
+          label="Budget"
+          value={lead.budgetPerNightPaise != null ? `₹${Math.round(lead.budgetPerNightPaise / 100).toLocaleString("en-IN")}/night` : "—"}
+        />
+        <Row label="Location" value={lead.preferredLocation || "—"} />
+        <Row
+          label="Requirements"
+          value={
+            [lead.propertyType, lead.bedrooms ? `${lead.bedrooms}BHK` : null, lead.privatePoolRequired ? "Pool" : null, lead.petFriendly ? "Pet-friendly" : null]
+              .filter(Boolean)
+              .join(" · ") || "—"
+          }
+        />
+        {lead.specialRequirements && <Row label="Notes" value={lead.specialRequirements} />}
+        {lead.internalNotes && <Row label="Internal note" value={lead.internalNotes} />}
+      </dl>
+    </section>
+  );
+}
+
+function TimelineCard({
+  leadId,
+  timeline,
+  staffById,
+  staff,
+  savedReplies,
+  lead,
+}: {
+  leadId: string;
+  timeline: LeadActivityRow[];
+  staffById: Map<string, StaffOption>;
+  staff: StaffOption[];
+  savedReplies: SavedReplyRow[];
+  lead: LeadRow;
+}) {
+  const [pending, start] = useTransition();
+  const [type, setType] = useState<(typeof TIMELINE_ENTRY_TYPES)[number]>("outgoing_message");
+  const [channel, setChannel] = useState<string | undefined>(undefined);
+  const [staffId, setStaffId] = useState<string | undefined>(undefined);
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const attachmentRef = useRef<HTMLInputElement>(null);
+
+  function insertQuickReply(replyId: string) {
+    const reply = savedReplies.find((r) => r.id === replyId);
+    if (!reply || !bodyRef.current) return;
+    const rendered = renderReplyTemplate(reply.body, {
+      guestName: lead.guestName,
+      checkIn: lead.checkIn,
+      checkOut: lead.checkOut,
+      numberOfGuests: (lead.adultsCount ?? 0) + (lead.childrenCount ?? 0) || undefined,
+    });
+    bodyRef.current.value = rendered;
+  }
+
+  function submit() {
+    const body = bodyRef.current?.value.trim();
+    start(async () => {
+      const res = await addTimelineEntryAction({
+        leadId,
+        type,
+        body: body || undefined,
+        channel,
+        staffId,
+        attachmentUrl: attachmentRef.current?.value.trim() || undefined,
+      });
+      if (!res.ok) {
+        toast.error(res.error ?? "Could not save entry");
+        return;
+      }
+      toast.success("Entry logged");
+      if (bodyRef.current) bodyRef.current.value = "";
+      if (attachmentRef.current) attachmentRef.current.value = "";
+    });
+  }
+
+  function copy(text: string) {
+    navigator.clipboard.writeText(text).then(
+      () => toast.success("Copied"),
+      () => toast.error("Could not copy"),
+    );
+  }
+
+  return (
+    <section className="rounded-2xl border border-[hsl(38_18%_88%)] bg-white p-5">
+      <h2 className="font-display text-base">Conversation &amp; Activity</h2>
+      <p className="mt-1 text-[11px] text-[#8A8072]">
+        Manually logged — nothing here is sent automatically, and nothing claims real delivery.
+      </p>
+
+      <ul className="mt-4 space-y-3">
+        {timeline.length === 0 && <li className="text-xs text-[#8A8072]">No activity yet.</li>}
+        {timeline.map((a) => (
+          <li key={a.id} className="flex items-start gap-2.5 border-b border-[hsl(38_18%_94%)] pb-3 last:border-0">
+            <span className={`mt-0.5 inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[10px] font-medium ${ENTRY_TONE[a.type] ?? "bg-[hsl(38_18%_92%)] text-[#8A8072]"}`}>
+              {entryLabel(a)}
+            </span>
+            <div className="min-w-0 flex-1">
+              {a.note && <p className="whitespace-pre-wrap text-xs text-[#2A2A2A]">{a.note}</p>}
+              <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] text-[#8A8072]">
+                {DATE_TIME.format(new Date(a.createdAt))}
+                {a.staffId && staffById.get(a.staffId) && <span>· {staffById.get(a.staffId)!.name}</span>}
+                {a.channel && <span>· {CHANNEL_LABEL[a.channel as LeadChannel]}</span>}
+                {a.attachmentUrl && (
+                  <a href={a.attachmentUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 text-[#6B5091] hover:underline">
+                    <Paperclip className="h-3 w-3" /> attachment
+                  </a>
+                )}
+              </p>
+            </div>
+            {a.note && (a.type === "incoming_message" || a.type === "outgoing_message") && (
+              <button
+                type="button"
+                onClick={() => copy(a.note!)}
+                aria-label="Copy message"
+                className="shrink-0 rounded p-1 text-[#8A8072] hover:bg-[hsl(38_30%_95%)] hover:text-[#4A4235]"
+              >
+                <Copy className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+
+      <div className="mt-5 grid gap-2 rounded-lg border border-[hsl(38_18%_90%)] bg-[hsl(38_30%_97%)] p-3">
+        <div className="grid gap-2 sm:grid-cols-3">
+          <Select value={type} onValueChange={(v) => v && setType(v as (typeof TIMELINE_ENTRY_TYPES)[number])}>
+            <SelectTrigger className="h-8 text-xs">
+              <SelectValue>{(v: (typeof TIMELINE_ENTRY_TYPES)[number]) => TIMELINE_ENTRY_LABEL[v]}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {TIMELINE_ENTRY_TYPES.map((t) => (
+                <SelectItem key={t} value={t}>
+                  {TIMELINE_ENTRY_LABEL[t]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={channel} onValueChange={(v) => setChannel(v ?? undefined)}>
+            <SelectTrigger className="h-8 text-xs">
+              <SelectValue placeholder="Channel (optional)">
+                {(v: LeadChannel | null) => (v ? CHANNEL_LABEL[v] : "Channel (optional)")}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {(Object.keys(CHANNEL_LABEL) as LeadChannel[]).map((c) => (
+                <SelectItem key={c} value={c}>
+                  {CHANNEL_LABEL[c]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={staffId} onValueChange={(v) => setStaffId(v ?? undefined)}>
+            <SelectTrigger className="h-8 text-xs">
+              <SelectValue placeholder="Logged by (optional)">
+                {(v: string | null) => (v ? (staff.find((s) => s.id === v)?.name ?? v) : "Logged by (optional)")}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {staff.map((s) => (
+                <SelectItem key={s.id} value={s.id}>
+                  {s.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        {savedReplies.length > 0 && (
+          <Select value="" onValueChange={(v) => v && insertQuickReply(v)}>
+            <SelectTrigger className="h-8 text-xs">
+              <SelectValue placeholder="Insert quick reply…" />
+            </SelectTrigger>
+            <SelectContent>
+              {savedReplies.map((r) => (
+                <SelectItem key={r.id} value={r.id}>
+                  {QUICK_REPLY_CATEGORY_LABEL[r.category]} — {r.title}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+        <Textarea ref={bodyRef} rows={2} placeholder="What was said or done…" className="bg-white text-xs" />
+        <div className="flex items-center gap-2">
+          <Input ref={attachmentRef} placeholder="Attachment link (optional)" className="h-8 flex-1 bg-white text-xs" />
+          <Button type="button" size="sm" onClick={submit} disabled={pending}>
+            {pending ? "Saving…" : "Add entry"}
+          </Button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function FollowUpsCard({
+  leadId,
+  open,
+  completed,
+  staff,
+  staffById,
+  defaultStaffId,
+}: {
+  leadId: string;
+  open: LeadFollowUpRow[];
+  completed: LeadFollowUpRow[];
+  staff: StaffOption[];
+  staffById: Map<string, StaffOption>;
+  defaultStaffId: string | null;
+}) {
+  const [pending, start] = useTransition();
+  const dateRef = useRef<HTMLInputElement>(null);
+  const noteRef = useRef<HTMLInputElement>(null);
+  const [staffId, setStaffId] = useState<string | undefined>(defaultStaffId ?? undefined);
+
+  function add() {
+    const dueAt = dateRef.current?.value;
+    if (!dueAt) {
+      toast.error("Choose a date");
+      return;
+    }
+    start(async () => {
+      const res = await createFollowUpAction({
+        leadId,
+        dueAt,
+        note: noteRef.current?.value.trim() || undefined,
+        assignedStaffId: staffId,
+      });
+      if (!res.ok) {
+        toast.error(res.error ?? "Could not schedule");
+        return;
+      }
+      toast.success("Follow-up scheduled");
+      if (dateRef.current) dateRef.current.value = "";
+      if (noteRef.current) noteRef.current.value = "";
+    });
+  }
+
+  function complete(id: string) {
+    start(async () => {
+      const res = await completeFollowUpAction(id, leadId);
+      if (!res.ok) toast.error(res.error ?? "Could not complete");
+      else toast.success("Marked complete");
+    });
+  }
+
+  function reschedule(id: string) {
+    const next = window.prompt("New follow-up date (YYYY-MM-DD)");
+    if (!next) return;
+    start(async () => {
+      const res = await rescheduleFollowUpAction({ id, dueAt: next }, leadId);
+      if (!res.ok) toast.error(res.error ?? "Could not reschedule");
+      else toast.success("Rescheduled");
+    });
+  }
+
+  return (
+    <section className="rounded-2xl border border-[hsl(38_18%_88%)] bg-white p-5">
+      <h2 className="font-display text-base">Follow-ups</h2>
+
+      <ul className="mt-3 space-y-2">
+        {open.length === 0 && <li className="text-xs text-[#8A8072]">Nothing scheduled.</li>}
+        {open.map((f) => (
+          <li key={f.id} className="flex items-start justify-between gap-2 rounded-lg border border-[hsl(38_18%_90%)] px-3 py-2">
+            <div className="min-w-0">
+              <p className="admin-numeric text-xs font-medium text-[#2A2A2A]">{DATE_LONG.format(new Date(f.dueAt))}</p>
+              {f.note && <p className="mt-0.5 text-[11px] text-[#8A8072]">{f.note}</p>}
+              {f.assignedStaffId && staffById.get(f.assignedStaffId) && (
+                <p className="mt-0.5 text-[10px] text-[#A79E8E]">{staffById.get(f.assignedStaffId)!.name}</p>
+              )}
+            </div>
+            <div className="flex shrink-0 gap-1">
+              <button
+                type="button"
+                onClick={() => complete(f.id)}
+                disabled={pending}
+                className="rounded-full bg-[#D8E9DD] px-2 py-1 text-[10px] font-medium text-[#3E6B4C] hover:opacity-80"
+              >
+                Complete
+              </button>
+              <button
+                type="button"
+                onClick={() => reschedule(f.id)}
+                disabled={pending}
+                className="rounded-full bg-[hsl(38_30%_93%)] px-2 py-1 text-[10px] font-medium text-[#4A4235] hover:opacity-80"
+              >
+                Reschedule
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      <div className="mt-4 grid gap-2 rounded-lg border border-[hsl(38_18%_90%)] bg-[hsl(38_30%_97%)] p-3">
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Input ref={dateRef} type="date" className="h-8 bg-white text-xs" />
+          <Select value={staffId} onValueChange={(v) => setStaffId(v ?? undefined)}>
+            <SelectTrigger className="h-8 text-xs">
+              <SelectValue placeholder="Assign to">
+                {(v: string) => staff.find((s) => s.id === v)?.name ?? "Assign to"}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {staff.map((s) => (
+                <SelectItem key={s.id} value={s.id}>
+                  {s.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <Input ref={noteRef} placeholder="Note (optional)" className="h-8 bg-white text-xs" />
+        <Button type="button" size="sm" onClick={add} disabled={pending}>
+          {pending ? "Saving…" : "Schedule follow-up"}
+        </Button>
+      </div>
+
+      {completed.length > 0 && (
+        <details className="mt-4">
+          <summary className="cursor-pointer text-[11px] text-[#8A8072]">{completed.length} completed</summary>
+          <ul className="mt-2 space-y-1">
+            {completed.map((f) => (
+              <li key={f.id} className="text-[11px] text-[#A79E8E] line-through">
+                {DATE_LONG.format(new Date(f.dueAt))} {f.note ? `— ${f.note}` : ""}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
+  );
+}
+
+function PropertyMatchingCard({ leadId, matches }: { leadId: string; matches: PropertyMatch[] }) {
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [pending, start] = useTransition();
+
+  function toggle(slug: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(slug)) next.delete(slug);
+      else if (next.size < 7) next.add(slug);
+      else toast.error("You can share at most 7 properties at once");
+      return next;
+    });
+  }
+
+  function share() {
+    start(async () => {
+      const res = await shareSelectedPropertiesAction({ leadId, slugs: [...selected] });
+      if (!res.ok) {
+        toast.error(res.error ?? "Could not share");
+        return;
+      }
+      toast.success("Logged to the conversation — copy it from the timeline above to send manually");
+      setSelected(new Set());
+    });
+  }
+
+  return (
+    <section className="rounded-2xl border border-[hsl(38_18%_88%)] bg-white p-5">
+      <h2 className="font-display text-base">Matching Properties</h2>
+      <p className="mt-1 text-[11px] text-[#8A8072]">
+        From the site&apos;s own listings. Prices marked &ldquo;not verified&rdquo; are list price only — never a live quote.
+      </p>
+
+      <ul className="mt-3 space-y-2">
+        {matches.length === 0 && <li className="text-xs text-[#8A8072]">No matching properties for these requirements yet.</li>}
+        {matches.map((m) => (
+          <li key={m.slug} className="flex items-start gap-2.5 rounded-lg border border-[hsl(38_18%_90%)] px-3 py-2.5">
+            <input
+              type="checkbox"
+              checked={selected.has(m.slug)}
+              onChange={() => toggle(m.slug)}
+              className="mt-1 h-4 w-4 shrink-0 rounded border-border"
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-start justify-between gap-2">
+                <p className="truncate text-xs font-medium text-[#2A2A2A]">{m.name}</p>
+                <a
+                  href={m.propertyUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="shrink-0 text-[#8A8072] hover:text-[#4A4235]"
+                  aria-label={`Open ${m.name}`}
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              </div>
+              <p className="text-[11px] text-[#8A8072]">
+                {[m.city, m.state].filter(Boolean).join(", ")} · {m.bedrooms} BHK · up to {m.maxGuests} guests
+                {m.hasPrivatePool ? " · private pool" : ""}
+              </p>
+              <p className="admin-numeric mt-0.5 text-[11px]">
+                {m.liveVerified ? (
+                  <span className="text-[#3E6B4C]">
+                    {m.liveNightlyPrice != null ? `₹${Math.round(m.liveNightlyPrice).toLocaleString("en-IN")}/night` : "price pending"} · {m.liveStatus}
+                  </span>
+                ) : (
+                  <span className="text-[#B36B1E]">from ₹{Math.round(m.listPricePerNight).toLocaleString("en-IN")}/night · not verified</span>
+                )}
+              </p>
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      {matches.length > 0 && (
+        <Button type="button" size="sm" className="mt-3 w-full" onClick={share} disabled={pending || selected.size === 0}>
+          {pending ? "Sharing…" : `Share selected (${selected.size})`}
+        </Button>
+      )}
+    </section>
+  );
+}
+
+function AiAssistantCard({
+  leadId,
+  lead,
+  matches,
+  drafts,
+}: {
+  leadId: string;
+  lead: LeadRow;
+  matches: PropertyMatch[];
+  drafts: AiDraftRow[];
+}) {
+  const [template, setTemplate] = useState<AiPromptTemplate>("draft_reply");
+  const [draftText, setDraftText] = useState("");
+  const [pending, start] = useTransition();
+
+  const prompt = useMemo(() => buildPrompt(template, lead, matches), [template, lead, matches]);
+
+  function copyPrompt() {
+    navigator.clipboard.writeText(prompt).then(
+      () => toast.success("Prompt copied — paste it into Claude"),
+      () => toast.error("Could not copy"),
+    );
+  }
+
+  function saveDraft() {
+    start(async () => {
+      const res = await createAiDraftAction({
+        leadId,
+        template,
+        promptText: prompt,
+        draftText: draftText.trim() || undefined,
+      });
+      if (!res.ok) {
+        toast.error(res.error ?? "Could not save draft");
+        return;
+      }
+      toast.success("Draft saved");
+      setDraftText("");
+    });
+  }
+
+  function setStatus(id: string, status: (typeof AI_DRAFT_STATUSES)[number]) {
+    start(async () => {
+      const res = await updateAiDraftStatusAction({ id, status }, leadId);
+      if (!res.ok) toast.error(res.error ?? "Could not update");
+    });
+  }
+
+  // The status move to COPIED is the business-meaningful step (it unlocks
+  // "Mark sent") — it must never be blocked on the Clipboard API, which can
+  // hang indefinitely without permission rather than cleanly rejecting.
+  function copyApproved(draft: AiDraftRow) {
+    const text = draft.editedText ?? draft.draftText ?? "";
+    navigator.clipboard
+      .writeText(text)
+      .then(
+        () => toast.success("Copied — paste it to the guest, then mark it sent"),
+        () => toast.error("Couldn't copy automatically — select the text above and copy it manually"),
+      );
+    setStatus(draft.id, "COPIED");
+  }
+
+  function markSent(id: string) {
+    start(async () => {
+      const res = await markAiDraftSentAction(id, leadId);
+      if (!res.ok) toast.error(res.error ?? "Could not mark sent");
+      else toast.success("Logged to the conversation as sent");
+    });
+  }
+
+  return (
+    <section className="rounded-2xl border border-[hsl(38_18%_88%)] bg-white p-5">
+      <h2 className="font-display text-base">AI Reply Assistant</h2>
+      <p className="mt-1 text-[11px] text-[#8A8072]">
+        No API is called. Copy the prompt into Claude yourself, paste the reply back, then approve before using it.
+      </p>
+
+      <div className="mt-3 grid gap-2">
+        <Select value={template} onValueChange={(v) => v && setTemplate(v as AiPromptTemplate)}>
+          <SelectTrigger className="h-8 text-xs">
+            <SelectValue>{(v: AiPromptTemplate) => PROMPT_TEMPLATE_LABEL[v]}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {(Object.keys(PROMPT_TEMPLATE_LABEL) as AiPromptTemplate[]).map((t) => (
+              <SelectItem key={t} value={t}>
+                {PROMPT_TEMPLATE_LABEL[t]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Textarea readOnly value={prompt} rows={5} className="bg-[hsl(38_30%_97%)] font-mono text-[11px]" />
+        <Button type="button" size="sm" variant="outline" onClick={copyPrompt}>
+          <Copy className="h-3.5 w-3.5" /> Copy prompt
+        </Button>
+        <Textarea
+          value={draftText}
+          onChange={(e) => setDraftText(e.target.value)}
+          rows={3}
+          placeholder="Paste Claude's reply here…"
+          className="bg-white text-xs"
+        />
+        <Button type="button" size="sm" onClick={saveDraft} disabled={pending}>
+          {pending ? "Saving…" : "Save as draft"}
+        </Button>
+      </div>
+
+      {drafts.length > 0 && (
+        <ul className="mt-4 space-y-2 border-t border-[hsl(38_18%_92%)] pt-3">
+          {drafts.map((d) => (
+            <li key={d.id} className="rounded-lg border border-[hsl(38_18%_90%)] px-3 py-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-medium text-[#4A4235]">{PROMPT_TEMPLATE_LABEL[d.template as AiPromptTemplate]}</span>
+                <span className="rounded-full bg-[hsl(38_18%_92%)] px-2 py-0.5 text-[10px] text-[#8A8072]">{d.status}</span>
+              </div>
+              <p className="mt-1 whitespace-pre-wrap text-xs text-[#2A2A2A]">{d.editedText ?? d.draftText}</p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {d.status === "DRAFT" && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setStatus(d.id, "APPROVED")}
+                      disabled={pending}
+                      className="rounded-full bg-[#D8E9DD] px-2 py-1 text-[10px] font-medium text-[#3E6B4C] hover:opacity-80"
+                    >
+                      Approve
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setStatus(d.id, "REJECTED")}
+                      disabled={pending}
+                      className="rounded-full bg-[#E5D5CD] px-2 py-1 text-[10px] font-medium text-[#8A6B5F] hover:opacity-80"
+                    >
+                      Reject
+                    </button>
+                  </>
+                )}
+                {d.status === "APPROVED" && (
+                  <button
+                    type="button"
+                    onClick={() => copyApproved(d)}
+                    disabled={pending}
+                    className="rounded-full bg-[#EDE5F7] px-2 py-1 text-[10px] font-medium text-[#6B5091] hover:opacity-80"
+                  >
+                    Copy
+                  </button>
+                )}
+                {d.status === "COPIED" && (
+                  <button
+                    type="button"
+                    onClick={() => markSent(d.id)}
+                    disabled={pending}
+                    className="rounded-full bg-[#F9DAC8] px-2 py-1 text-[10px] font-medium text-[#D9855A] hover:opacity-80"
+                  >
+                    Mark sent
+                  </button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

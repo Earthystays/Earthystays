@@ -29,11 +29,20 @@ import {
   CalendarSearch,
   CalendarPlus,
   CalendarDays,
+  ListTodo,
+  Settings2,
+  CalendarClock,
+  MessageSquareText,
+  Contact,
+  Megaphone,
 } from "lucide-react";
 import { readJson } from "@/lib/storage";
 import { requireAdmin } from "@/lib/admin-auth";
 import { getAllArticles } from "@/lib/data/journal";
 import { getReviewsByStatus } from "@/lib/data/reviews";
+import { listLeads, listFollowUps } from "@/lib/queries/service";
+import { listCampaigns } from "@/lib/queries/campaigns";
+import { todayIST } from "@/lib/booking/dashboard";
 import type { StoredInquiry } from "@/app/api/inquiries/route";
 import type { Villa } from "@/lib/types";
 
@@ -72,6 +81,20 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   const draftArticles = getAllArticles().filter(
     (a) => a.status === "draft" || a.status === "in_review",
   ).length;
+  // Defensive: never let a missing/un-migrated leads table take down the
+  // whole admin shell — every page renders through this layout.
+  const newLeads = await listLeads()
+    .then((leads) => leads.filter((l) => l.status === "NEW").length)
+    .catch(() => 0);
+  const dueFollowUps = await listFollowUps()
+    .then((rows) => {
+      const today = todayIST();
+      return rows.filter((f) => !f.isCompleted && f.dueAt <= today).length;
+    })
+    .catch(() => 0);
+  const pendingCampaigns = await listCampaigns()
+    .then((rows) => rows.filter((c) => c.status === "PENDING_APPROVAL").length)
+    .catch(() => 0);
 
   const groups: NavGroup[] = [
     {
@@ -85,6 +108,21 @@ export default async function AdminLayout({ children }: { children: ReactNode })
           badge: pendingApprovals,
         },
         { href: "/admin/inquiries", label: "Inquiries", icon: Inbox, badge: newInquiries },
+        { href: "/admin/queries", label: "Queries", icon: ListTodo, badge: newLeads },
+        {
+          href: "/admin/queries/follow-ups",
+          label: "Follow-ups",
+          icon: CalendarClock,
+          badge: dueFollowUps,
+        },
+        { href: "/admin/contacts", label: "Contacts", icon: Contact },
+        {
+          href: "/admin/broadcasts",
+          label: "Broadcasts",
+          icon: Megaphone,
+          badge: pendingCampaigns,
+        },
+        { href: "/admin/reports", label: "Reports", icon: BarChart3 },
         {
           href: "/admin/inquiries?kind=experience",
           label: "Concierge",
@@ -146,6 +184,13 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     {
       title: "CRM",
       items: [{ href: "/admin/users", label: "Guests", icon: UsersIcon }],
+    },
+    {
+      title: "Settings",
+      items: [
+        { href: "/admin/settings/query-management", label: "Query Management", icon: Settings2 },
+        { href: "/admin/settings/quick-replies", label: "Quick Replies", icon: MessageSquareText },
+      ],
     },
     {
       title: "System",

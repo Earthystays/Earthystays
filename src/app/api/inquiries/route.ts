@@ -5,6 +5,7 @@ import { getCurrentUser } from "@/lib/session";
 import { getVillaBySlugWithHidden } from "@/lib/data/villas";
 import { notifyHostOfBookingRequest } from "@/lib/notify";
 import { notifyInquiryToWhatsApp } from "@/lib/whatsapp-notifier";
+import { createLeadFromWebsiteInquiry } from "@/lib/queries/website-leads";
 import type { BookingItem } from "@/lib/types";
 
 /**
@@ -135,6 +136,14 @@ export async function POST(req: Request) {
   }
 
   console.log("[inquiry]", inquiry.id, inquiry.name, inquiry.phone);
+
+  // Milestone 5 — best-effort mirror into the new Postgres `leads` table.
+  // Never blocks or alters this route's existing behavior/response.
+  try {
+    await createLeadFromWebsiteInquiry(inquiry);
+  } catch (err) {
+    console.error("[inquiry] failed to create lead from website inquiry", err);
+  }
 
   // Fire-and-forget WhatsApp ping to the admin. No-op when env vars
   // for CallMeBot aren't set (see lib/whatsapp-notifier.ts).

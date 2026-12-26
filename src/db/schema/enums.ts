@@ -342,6 +342,123 @@ export const disputeResolution = pgEnum("dispute_resolution", [
   "withdrawn",
 ]);
 
+/* ── Query & Marketing Management System (Milestone 1) ───────────────── */
+
+/** Lead pipeline stage. A superset/relabel of the legacy stored_inquiries
+ *  status vocabulary — NOT shared with it; see leads.ts module comment. */
+export const leadStatus = pgEnum("lead_status", [
+  "NEW",
+  "IN_PROGRESS",
+  "PROPERTY_SHARED",
+  "PRICE_SHARED",
+  "FOLLOW_UP",
+  "BOOKED",
+  "LOST",
+]);
+
+/** How the lead reached Earthy Stays. Deliberately narrower than
+ *  booking_source above (no airbnb/booking_com/repeat_guest) — those are
+ *  booking-attribution values, not enquiry-channel values. */
+export const leadChannel = pgEnum("lead_channel", [
+  "whatsapp",
+  "instagram",
+  "website",
+  "phone_call",
+  "other",
+]);
+
+/** Which platform a communication_accounts row represents. */
+export const communicationAccountKind = pgEnum("communication_account_kind", [
+  "whatsapp",
+  "instagram",
+]);
+
+/**
+ * lead_activities row kind — the single unified timeline a lead's "Notes &
+ * Activity" view is built from (system events AND the human conversation
+ * log interleaved). `note` = internal note (never guest-facing).
+ * `incoming_message`/`outgoing_message` = conversation entries staff log
+ * manually (Milestone 2, Module Three) — never claims real delivery.
+ * `follow_up_logged` = staff noted a follow-up happened; distinct from the
+ * structured `lead_follow_ups` task it may relate to.
+ */
+export const leadActivityType = pgEnum("lead_activity_type", [
+  "created",
+  "status_changed",
+  "assigned",
+  "note",
+  "incoming_message",
+  "outgoing_message",
+  "property_shared",
+  "price_shared",
+  "follow_up_logged",
+]);
+
+/* ── AI Reply Assistant + Quick Replies (Milestone 3) ─────────────────── */
+
+/** Mandatory human-approval pipeline for an AI-assisted reply draft — no
+ *  draft is ever sent without passing through APPROVED first (spec Module
+ *  Five). The AI itself is never called by this app; `promptText`/
+ *  `draftText` on ai_drafts are copied to/from Claude manually by staff. */
+export const aiDraftStatus = pgEnum("ai_draft_status", [
+  "DRAFT",
+  "APPROVED",
+  "COPIED",
+  "SENT_MANUALLY",
+  "REJECTED",
+]);
+
+/** Which structured prompt template an ai_drafts row was built from. */
+export const aiPromptTemplate = pgEnum("ai_prompt_template", [
+  "draft_reply",
+  "identify_missing_info",
+  "handle_price_objection",
+  "handle_location_objection",
+  "pet_friendly_reply",
+  "explain_booking_terms",
+  "suggest_next_action",
+  "draft_follow_up",
+]);
+
+/** saved_replies category (spec Module Six's 13 categories). */
+export const quickReplyCategory = pgEnum("quick_reply_category", [
+  "greetings",
+  "property_sharing",
+  "price_sharing",
+  "follow_up",
+  "booking_confirmation",
+  "payment",
+  "cancellation",
+  "pet_policy",
+  "beachfront",
+  "minimum_nights",
+  "availability",
+  "gst",
+  "general",
+]);
+
+/* ── Marketing Contacts & Broadcast Manager (Milestone 4) ─────────────── */
+
+/** A contact's standing, separate from marketing consent — a suppressed
+ *  contact is excluded from every segment regardless of isOptedIn. */
+export const contactStatus = pgEnum("contact_status", ["active", "suppressed"]);
+
+/** marketing_consent_events row kind — the append-only audit trail behind
+ *  marketing_contacts.isOptedIn/consentAt/optOutAt. */
+export const consentEventType = pgEnum("consent_event_type", ["opted_in", "opted_out"]);
+
+/** Campaign lifecycle. PENDING_APPROVAL → APPROVED is spec's "manager
+ *  approves" gate — there's no separate manager role (single shared admin
+ *  login, see Milestone 0 audit), so this is an explicit second step any
+ *  admin takes, not a rubber stamp. Export is only allowed at APPROVED+. */
+export const campaignStatus = pgEnum("campaign_status", [
+  "DRAFT",
+  "PENDING_APPROVAL",
+  "APPROVED",
+  "COMPLETED",
+  "ARCHIVED",
+]);
+
 /* ── Review-request automation (Phase 1) ─────────────────────────────── */
 
 /**

@@ -69,7 +69,39 @@ export type AuditAction =
   // Guest Review Automation (Phase 1) — src/app/admin/(dashboard)/bookings/actions.ts
   | "review_request.resent"
   | "review_request.revoked"
-  | "user.whatsapp_opt_in_changed";
+  | "user.whatsapp_opt_in_changed"
+  // Query & Marketing Management System (Milestone 1)
+  | "lead.created"
+  | "lead.status_changed"
+  | "lead.assigned"
+  | "staff.created"
+  | "staff.status_changed"
+  | "communication_account.created"
+  | "communication_account.status_changed"
+  // Milestone 2 — Enquiry Details & Staff Workflow
+  | "lead.timeline_entry_added"
+  | "lead.follow_up_created"
+  | "lead.follow_up_completed"
+  | "lead.follow_up_rescheduled"
+  // Milestone 3 — Property Matching & AI Assistance
+  | "lead.properties_shared"
+  | "ai_draft.created"
+  | "ai_draft.status_changed"
+  | "saved_reply.created"
+  | "saved_reply.edited"
+  | "saved_reply.deleted"
+  // Milestone 4 — Marketing Contacts & Broadcast Manager
+  | "contact.created"
+  | "contact.consent_changed"
+  | "contact.status_changed"
+  | "campaign.created"
+  | "campaign.edited"
+  | "campaign.recipients_finalized"
+  | "campaign.approved"
+  | "campaign.completed"
+  | "campaign.results_recorded"
+  // Milestone 5 — Website Integration & Reporting
+  | "staff.default_website_assignee_changed";
 
 export type AuditEntry = {
   id: string;

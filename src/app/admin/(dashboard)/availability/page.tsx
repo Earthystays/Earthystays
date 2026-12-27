@@ -1,10 +1,9 @@
 import Link from "next/link";
 import {
-  extractAirbnbRoomId,
   fetchAvailabilityProperties,
   isAvailabilityDeskConfigured,
-  normalizePropertyName,
 } from "@/lib/data/availability-desk";
+import { buildSiteListingMatcher } from "@/lib/availability-site-match";
 import { getVillas } from "@/lib/data/villas";
 import { AvailabilitySearch } from "./availability-search";
 
@@ -24,19 +23,15 @@ export default async function AdminAvailabilityPage() {
     new Set(properties.map((p) => p.location).filter((l): l is string => !!l)),
   ).sort((a, b) => a.localeCompare(b));
 
-  // Match Availability Desk properties to their live earthystays.com page so
-  // the results table can link out to the site, not just Airbnb. The two
-  // naming schemes often disagree (nicknames, shortened titles), so match on
-  // the Airbnb room id first — present on both sides — and fall back to the
-  // exact property name.
-  const websiteSlugByName: Record<string, string> = {};
-  const websiteSlugByAirbnbRoomId: Record<string, string> = {};
-  for (const v of getVillas()) {
-    websiteSlugByName[normalizePropertyName(v.name)] = v.slug;
-    for (const listing of v.externalListings ?? []) {
-      const roomId = extractAirbnbRoomId(listing.url);
-      if (roomId) websiteSlugByAirbnbRoomId[roomId] = v.slug;
-    }
+  // Match Availability Desk properties to their live earthystays.com page the
+  // same way Manage Properties does (property code, then Airbnb room id, then
+  // exact name). Only public listings get a link.
+  const matchSiteListing = await buildSiteListingMatcher();
+  const publicSlugs = new Set(getVillas().map((v) => v.slug));
+  const websiteSlugById: Record<number, string> = {};
+  for (const p of properties) {
+    const match = matchSiteListing(p);
+    if (match && publicSlugs.has(match.slug)) websiteSlugById[p.id] = match.slug;
   }
 
   return (
@@ -67,8 +62,7 @@ export default async function AdminAvailabilityPage() {
         <AvailabilitySearch
           propertyTypes={propertyTypes}
           locations={locations}
-          websiteSlugByName={websiteSlugByName}
-          websiteSlugByAirbnbRoomId={websiteSlugByAirbnbRoomId}
+          websiteSlugById={websiteSlugById}
         />
       )}
     </div>

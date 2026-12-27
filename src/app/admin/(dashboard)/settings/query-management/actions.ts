@@ -60,6 +60,7 @@ export async function createCommunicationAccountAction(input: unknown): Promise<
     displayIdentifier: parsed.data.displayIdentifier || undefined,
     responsibleStaffId: parsed.data.responsibleStaffId || undefined,
     notes: parsed.data.notes || undefined,
+    cloudApiPhoneNumberId: parsed.data.cloudApiPhoneNumberId || undefined,
   });
   await logAdminAction({
     action: "communication_account.created",

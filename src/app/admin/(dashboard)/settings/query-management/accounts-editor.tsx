@@ -16,6 +16,7 @@ export type AccountRow = {
   displayIdentifier: string | null;
   isActive: boolean;
   responsibleStaffId: string | null;
+  cloudApiEnabled: boolean;
 };
 
 export function AccountsEditor({ initial, staff }: { initial: AccountRow[]; staff: StaffRow[] }) {
@@ -24,6 +25,7 @@ export function AccountsEditor({ initial, staff }: { initial: AccountRow[]; staf
   const [staffId, setStaffId] = useState<string | undefined>(undefined);
   const nameRef = useRef<HTMLInputElement>(null);
   const identifierRef = useRef<HTMLInputElement>(null);
+  const cloudApiPhoneNumberIdRef = useRef<HTMLInputElement>(null);
 
   const staffById = new Map(staff.map((s) => [s.id, s]));
 
@@ -31,12 +33,14 @@ export function AccountsEditor({ initial, staff }: { initial: AccountRow[]; staf
     const name = nameRef.current?.value.trim();
     if (!name) return;
     const displayIdentifier = identifierRef.current?.value.trim();
+    const cloudApiPhoneNumberId = cloudApiPhoneNumberIdRef.current?.value.trim();
     start(async () => {
       const res = await createCommunicationAccountAction({
         name,
         kind,
         displayIdentifier,
         responsibleStaffId: staffId,
+        cloudApiPhoneNumberId,
       });
       if (!res.ok) {
         toast.error(res.error ?? "Could not add account");
@@ -45,6 +49,7 @@ export function AccountsEditor({ initial, staff }: { initial: AccountRow[]; staf
       toast.success(`${name} added`);
       if (nameRef.current) nameRef.current.value = "";
       if (identifierRef.current) identifierRef.current.value = "";
+      if (cloudApiPhoneNumberIdRef.current) cloudApiPhoneNumberIdRef.current.value = "";
     });
   }
 
@@ -78,6 +83,12 @@ export function AccountsEditor({ initial, staff }: { initial: AccountRow[]; staf
           <label className="text-xs text-muted-foreground">Phone / handle</label>
           <Input ref={identifierRef} className="w-44" />
         </div>
+        {kind === "whatsapp" && (
+          <div className="grid gap-1">
+            <label className="text-xs text-muted-foreground">Cloud API Phone Number ID (optional)</label>
+            <Input ref={cloudApiPhoneNumberIdRef} placeholder="Only for the Cloud API pilot number" className="w-56" />
+          </div>
+        )}
         <div className="grid gap-1">
           <label className="text-xs text-muted-foreground">Responsible staff</label>
           <Select value={staffId} onValueChange={(v) => setStaffId(v ?? undefined)}>
@@ -109,6 +120,11 @@ export function AccountsEditor({ initial, staff }: { initial: AccountRow[]; staf
             <div>
               <p className="text-sm font-medium">
                 {a.name} <span className="text-xs font-normal text-muted-foreground">({a.kind})</span>
+                {a.cloudApiEnabled && (
+                  <span className="ml-2 rounded-full bg-[#D8E9DD] px-2 py-0.5 text-[10px] font-medium text-[#3E6B4C]">
+                    Cloud API connected
+                  </span>
+                )}
               </p>
               <p className="text-xs text-muted-foreground">
                 {a.displayIdentifier || "—"}

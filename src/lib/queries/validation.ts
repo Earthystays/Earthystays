@@ -52,6 +52,9 @@ export const createCommunicationAccountSchema = z.object({
   displayIdentifier: z.string().trim().optional(),
   responsibleStaffId: z.string().uuid().optional(),
   notes: z.string().trim().optional(),
+  /** WhatsApp Integration pilot — Meta's "Phone Number ID", pasted in once
+   *  by whoever does the Meta-side setup. Never required. */
+  cloudApiPhoneNumberId: z.string().trim().optional(),
 });
 
 /** Milestone 2 — conversation/activity timeline entries. Mirrors the

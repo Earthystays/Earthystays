@@ -134,6 +134,13 @@
       "when": 1798310000000,
       "tag": "0018_staff_default_website_assignee",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798350000000,
+      "tag": "0019_whatsapp_webhook_events",
+      "breakpoints": true
     }
   ]
 }

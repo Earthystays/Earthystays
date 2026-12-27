@@ -66,5 +66,8 @@ export * from "./marketing-consent-events";
 export * from "./campaigns";
 export * from "./campaign-recipients";
 
+// WhatsApp Integration pilot — inbound webhook audit trail.
+export * from "./whatsapp-webhook-events";
+
 // Re-export the money/rate helpers so callers can `import { money } from "@/db/schema"`.
 export * from "./_shared";

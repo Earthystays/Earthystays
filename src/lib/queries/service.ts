@@ -219,6 +219,7 @@ export async function createCommunicationAccount(input: {
   displayIdentifier?: string;
   responsibleStaffId?: string;
   notes?: string;
+  cloudApiPhoneNumberId?: string;
 }) {
   const db = getDb();
   const [row] = await db
@@ -229,6 +230,8 @@ export async function createCommunicationAccount(input: {
       displayIdentifier: input.displayIdentifier,
       responsibleStaffId: input.responsibleStaffId,
       notes: input.notes,
+      cloudApiPhoneNumberId: input.cloudApiPhoneNumberId,
+      cloudApiEnabled: !!input.cloudApiPhoneNumberId,
     })
     .returning();
   return row;

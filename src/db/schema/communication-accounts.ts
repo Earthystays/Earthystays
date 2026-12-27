@@ -3,10 +3,11 @@
  * Stays uses to receive enquiries (Milestone 1, spec Module Two).
  *
  * Enquiries are entered manually against one of these accounts — there is no
- * live WhatsApp/Instagram sync in V1 (no Cloud API inbox, no browser
- * automation). This table exists purely so every lead can record and filter
- * by *which* number/handle it came in on, and so a responsible staff member
- * can be attached to each account.
+ * live Instagram sync, and WhatsApp sync only exists for whichever single
+ * account has piloted the official WhatsApp Integration (cloudApiEnabled
+ * below). This table exists purely so every lead can record and filter by
+ * *which* number/handle it came in on, and so a responsible staff member can
+ * be attached to each account.
  */
 import { index, pgTable, text, uuid, boolean } from "drizzle-orm/pg-core";
 import { createdAt, updatedAt, uuidDefault } from "./_shared";
@@ -25,6 +26,11 @@ export const communicationAccounts = pgTable(
     isActive: boolean("is_active").notNull().default(true),
     responsibleStaffId: uuid("responsible_staff_id").references(() => staff.id),
     notes: text("notes"),
+    /** WhatsApp Integration pilot — Meta's "Phone Number ID" for this
+     *  account, set only once it's migrated onto the WhatsApp Business
+     *  Platform (Cloud API). Null for every account not piloting this. */
+    cloudApiPhoneNumberId: text("cloud_api_phone_number_id"),
+    cloudApiEnabled: boolean("cloud_api_enabled").notNull().default(false),
     createdAt,
     updatedAt,
   },

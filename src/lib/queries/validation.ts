@@ -35,6 +35,23 @@ export const createLeadSchema = z.object({
 });
 export type CreateLeadInput = z.infer<typeof createLeadSchema>;
 
+/** Reservation Productivity — lets staff correct a lead's own stated
+ *  requirements after creation (e.g. guest count or budget changed
+ *  mid-conversation), so a re-matched property list reflects reality.
+ *  Same field constraints as createLeadSchema's optional fields. */
+export const updateLeadCriteriaSchema = z.object({
+  id: z.string().uuid(),
+  preferredLocation: z.string().trim().optional(),
+  propertyType: z.enum(PROPERTY_TYPES).optional(),
+  budgetPerNightRupees: z.coerce.number().min(0).optional(),
+  bedrooms: z.coerce.number().int().min(0).max(30).optional(),
+  privatePoolRequired: z.coerce.boolean().optional(),
+  petFriendly: z.coerce.boolean().optional(),
+  adultsCount: z.coerce.number().int().min(0).max(40).optional(),
+  childrenCount: z.coerce.number().int().min(0).max(40).optional(),
+});
+export type UpdateLeadCriteriaInput = z.infer<typeof updateLeadCriteriaSchema>;
+
 export const updateLeadStatusSchema = z.object({
   id: z.string().uuid(),
   status: z.enum(LEAD_STATUSES),

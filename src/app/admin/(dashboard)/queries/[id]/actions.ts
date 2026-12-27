@@ -9,6 +9,7 @@ import {
   completeFollowUp,
   rescheduleFollowUp,
   getLead,
+  updateLeadCriteria,
 } from "@/lib/queries/service";
 import {
   addTimelineEntrySchema,
@@ -17,6 +18,7 @@ import {
   shareSelectedPropertiesSchema,
   createAiDraftSchema,
   updateAiDraftStatusSchema,
+  updateLeadCriteriaSchema,
 } from "@/lib/queries/validation";
 import { findMatchingProperties, buildPropertySharingMessage } from "@/lib/queries/property-matching";
 import { createAiDraft, updateAiDraftStatus, getAiDraft } from "@/lib/queries/ai-drafts";
@@ -115,9 +117,33 @@ export async function rescheduleFollowUpAction(
   return { ok: true };
 }
 
+export async function updateLeadCriteriaAction(input: unknown): Promise<ActionResult> {
+  await requireAdmin();
+  const parsed = updateLeadCriteriaSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
+  }
+  const { id, ...rest } = parsed.data;
+  try {
+    await updateLeadCriteria(id, rest);
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Could not update requirements" };
+  }
+  await logAdminAction({
+    action: "lead.criteria_updated",
+    entity: "lead",
+    entityId: id,
+    summary: "Requirements updated",
+  });
+  revalidatePath(`/admin/queries/${id}`);
+  return { ok: true };
+}
+
 /* ───────────────────────── Milestone 3 ───────────────────────── */
 
-export async function shareSelectedPropertiesAction(input: unknown): Promise<ActionResult> {
+export async function shareSelectedPropertiesAction(
+  input: unknown,
+): Promise<ActionResult & { message?: string }> {
   await requireAdmin();
   const parsed = shareSelectedPropertiesSchema.safeParse(input);
   if (!parsed.success) {
@@ -145,7 +171,9 @@ export async function shareSelectedPropertiesAction(input: unknown): Promise<Act
     summary: `Shared ${selected.length} ${selected.length === 1 ? "property" : "properties"}`,
   });
   revalidatePath(`/admin/queries/${leadId}`);
-  return { ok: true };
+  // Returned so the client can best-effort copy it to the clipboard — the
+  // log above has already succeeded regardless of whether that copy works.
+  return { ok: true, message };
 }
 
 export async function createAiDraftAction(

@@ -162,6 +162,49 @@ export async function assignLead(id: string, staffId: string | null): Promise<vo
   });
 }
 
+/** Reservation Productivity — lets staff correct a lead's own stated
+ *  requirements after creation (guest count, budget, location, etc. can
+ *  change mid-conversation). Re-matching properties just means re-loading
+ *  the lead page afterward — findMatchingProperties() already recomputes
+ *  from the lead row on every render. */
+export async function updateLeadCriteria(
+  id: string,
+  input: {
+    preferredLocation?: string;
+    propertyType?: (typeof schema.propertyType.enumValues)[number];
+    budgetPerNightRupees?: number;
+    bedrooms?: number;
+    privatePoolRequired?: boolean;
+    petFriendly?: boolean;
+    adultsCount?: number;
+    childrenCount?: number;
+  },
+): Promise<void> {
+  const db = getDb();
+  await db.transaction(async (tx) => {
+    const lead = await tx.query.leads.findFirst({ where: eq(schema.leads.id, id) });
+    if (!lead) throw new QueryError("LEAD_NOT_FOUND", `Lead ${id} not found`);
+    const now = new Date();
+    await tx
+      .update(schema.leads)
+      .set({
+        preferredLocation: input.preferredLocation,
+        propertyType: input.propertyType,
+        budgetPerNightPaise:
+          input.budgetPerNightRupees !== undefined ? rupeesToPaise(input.budgetPerNightRupees) : undefined,
+        bedrooms: input.bedrooms,
+        privatePoolRequired: input.privatePoolRequired,
+        petFriendly: input.petFriendly,
+        adultsCount: input.adultsCount,
+        childrenCount: input.childrenCount,
+        lastActivityAt: now,
+        updatedAt: now,
+      })
+      .where(eq(schema.leads.id, id));
+    await tx.insert(schema.leadActivities).values({ leadId: id, type: "note", note: "Requirements updated" });
+  });
+}
+
 /* ───────────────────────── Staff + communication accounts ───────────────────────── */
 
 export async function listStaff() {

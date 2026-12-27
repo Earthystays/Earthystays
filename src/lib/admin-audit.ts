@@ -101,7 +101,9 @@ export type AuditAction =
   | "campaign.completed"
   | "campaign.results_recorded"
   // Milestone 5 — Website Integration & Reporting
-  | "staff.default_website_assignee_changed";
+  | "staff.default_website_assignee_changed"
+  // Reservation Productivity
+  | "lead.criteria_updated";
 
 export type AuditEntry = {
   id: string;

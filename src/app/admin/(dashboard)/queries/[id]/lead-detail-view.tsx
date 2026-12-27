@@ -1,9 +1,9 @@
 "use client";
 
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition, type Dispatch, type SetStateAction } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { ArrowLeft, Copy, Paperclip, ExternalLink } from "lucide-react";
+import { ArrowLeft, Copy, Paperclip, ExternalLink, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -12,7 +12,7 @@ import type { LeadRow, LeadActivityRow, LeadFollowUpRow, AiDraftRow, SavedReplyR
 import { LeadStatusControl } from "../status-control";
 import { LeadAssignControl, type StaffOption } from "../assign-control";
 import { CHANNEL_LABEL, type LeadChannel } from "../lead-meta";
-import { TIMELINE_ENTRY_TYPES, TIMELINE_ENTRY_LABEL, AI_DRAFT_STATUSES } from "@/lib/queries/validation";
+import { TIMELINE_ENTRY_TYPES, TIMELINE_ENTRY_LABEL, AI_DRAFT_STATUSES, PROPERTY_TYPES } from "@/lib/queries/validation";
 import type { PropertyMatch } from "@/lib/queries/property-matching";
 import { buildPrompt, PROMPT_TEMPLATE_LABEL, type AiPromptTemplate } from "@/lib/queries/ai-prompt";
 import { renderReplyTemplate, QUICK_REPLY_CATEGORY_LABEL } from "@/lib/queries/quick-reply-render";
@@ -25,6 +25,7 @@ import {
   createAiDraftAction,
   updateAiDraftStatusAction,
   markAiDraftSentAction,
+  updateLeadCriteriaAction,
 } from "./actions";
 
 type AccountOption = { id: string; name: string; kind: "whatsapp" | "instagram" };
@@ -85,6 +86,16 @@ export function LeadDetailView({
   const openFollowUps = followUps.filter((f) => !f.isCompleted);
   const completedFollowUps = followUps.filter((f) => f.isCompleted);
 
+  // Shared across Matching Properties, the quick-reply composer, and the AI
+  // Assistant, so all three agree on "what's actually selected to quote" —
+  // defaults to the single best live-verified-and-available match, if any,
+  // rather than forcing staff to re-pick it on every visit.
+  const [selected, setSelected] = useState<Set<string>>(() => {
+    const bestMatch = matches.find((m) => m.liveVerified && m.liveStatus === "available");
+    return new Set(bestMatch ? [bestMatch.slug] : []);
+  });
+  const selectedMatches = matches.filter((m) => selected.has(m.slug));
+
   return (
     <div>
       <Link
@@ -118,6 +129,7 @@ export function LeadDetailView({
             staff={staff}
             savedReplies={savedReplies}
             lead={lead}
+            selectedMatches={selectedMatches}
           />
         </div>
         <div className="grid gap-5">
@@ -129,8 +141,8 @@ export function LeadDetailView({
             staffById={staffById}
             defaultStaffId={lead.assignedStaffId}
           />
-          <PropertyMatchingCard leadId={lead.id} matches={matches} />
-          <AiAssistantCard leadId={lead.id} lead={lead} matches={matches} drafts={aiDrafts} />
+          <PropertyMatchingCard leadId={lead.id} matches={matches} selected={selected} setSelected={setSelected} />
+          <AiAssistantCard leadId={lead.id} lead={lead} matches={selectedMatches.length > 0 ? selectedMatches : matches} drafts={aiDrafts} />
         </div>
       </div>
     </div>
@@ -147,6 +159,8 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
 }
 
 function GuestDetailsCard({ lead, accounts }: { lead: LeadRow; accounts: AccountOption[] }) {
+  const [editing, setEditing] = useState(false);
+  const [pending, start] = useTransition();
   const account = lead.communicationAccountId
     ? accounts.find((a) => a.id === lead.communicationAccountId)
     : undefined;
@@ -155,9 +169,65 @@ function GuestDetailsCard({ lead, accounts }: { lead: LeadRow; accounts: Account
       ? Math.max(0, Math.round((new Date(lead.checkOut).getTime() - new Date(lead.checkIn).getTime()) / 86400000))
       : 0;
 
+  const [location, setLocation] = useState(lead.preferredLocation ?? "");
+  const [propertyType, setPropertyType] = useState<string | undefined>(lead.propertyType ?? undefined);
+  const [budget, setBudget] = useState(lead.budgetPerNightPaise != null ? String(Math.round(lead.budgetPerNightPaise / 100)) : "");
+  const [bedrooms, setBedrooms] = useState(lead.bedrooms != null ? String(lead.bedrooms) : "");
+  const [pool, setPool] = useState(lead.privatePoolRequired);
+  const [pet, setPet] = useState(lead.petFriendly);
+  const [adults, setAdults] = useState(lead.adultsCount != null ? String(lead.adultsCount) : "");
+  const [children, setChildren] = useState(lead.childrenCount != null ? String(lead.childrenCount) : "");
+
+  function cancel() {
+    setLocation(lead.preferredLocation ?? "");
+    setPropertyType(lead.propertyType ?? undefined);
+    setBudget(lead.budgetPerNightPaise != null ? String(Math.round(lead.budgetPerNightPaise / 100)) : "");
+    setBedrooms(lead.bedrooms != null ? String(lead.bedrooms) : "");
+    setPool(lead.privatePoolRequired);
+    setPet(lead.petFriendly);
+    setAdults(lead.adultsCount != null ? String(lead.adultsCount) : "");
+    setChildren(lead.childrenCount != null ? String(lead.childrenCount) : "");
+    setEditing(false);
+  }
+
+  function save() {
+    start(async () => {
+      const res = await updateLeadCriteriaAction({
+        id: lead.id,
+        preferredLocation: location || undefined,
+        propertyType: propertyType || undefined,
+        budgetPerNightRupees: budget ? Number(budget) : undefined,
+        bedrooms: bedrooms ? Number(bedrooms) : undefined,
+        privatePoolRequired: pool,
+        petFriendly: pet,
+        adultsCount: adults ? Number(adults) : undefined,
+        childrenCount: children ? Number(children) : undefined,
+      });
+      if (!res.ok) {
+        toast.error(res.error ?? "Could not update requirements");
+        return;
+      }
+      toast.success("Requirements updated — matches refreshed");
+      setEditing(false);
+    });
+  }
+
   return (
     <section className="rounded-2xl border border-[hsl(38_18%_88%)] bg-white p-5">
-      <h2 className="font-display text-base">Guest Details</h2>
+      <div className="flex items-center justify-between">
+        <h2 className="font-display text-base">Guest Details</h2>
+        {!editing && (
+          <button
+            type="button"
+            onClick={() => setEditing(true)}
+            aria-label="Edit requirements"
+            className="rounded p-1 text-[#8A8072] hover:bg-[hsl(38_30%_95%)] hover:text-[#4A4235]"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
+
       <dl className="mt-3 space-y-2">
         <Row label="Phone" value={lead.phone} />
         <Row label="Email" value={lead.email || "—"} />
@@ -170,28 +240,76 @@ function GuestDetailsCard({ lead, accounts }: { lead: LeadRow; accounts: Account
               : "Flexible"
           }
         />
-        <Row
-          label="Guests"
-          value={[lead.adultsCount ? `${lead.adultsCount} adults` : null, lead.childrenCount ? `${lead.childrenCount} children` : null]
-            .filter(Boolean)
-            .join(", ") || "—"}
-        />
-        <Row
-          label="Budget"
-          value={lead.budgetPerNightPaise != null ? `₹${Math.round(lead.budgetPerNightPaise / 100).toLocaleString("en-IN")}/night` : "—"}
-        />
-        <Row label="Location" value={lead.preferredLocation || "—"} />
-        <Row
-          label="Requirements"
-          value={
-            [lead.propertyType, lead.bedrooms ? `${lead.bedrooms}BHK` : null, lead.privatePoolRequired ? "Pool" : null, lead.petFriendly ? "Pet-friendly" : null]
-              .filter(Boolean)
-              .join(" · ") || "—"
-          }
-        />
         {lead.specialRequirements && <Row label="Notes" value={lead.specialRequirements} />}
         {lead.internalNotes && <Row label="Internal note" value={lead.internalNotes} />}
       </dl>
+
+      {!editing ? (
+        <dl className="mt-2 space-y-2">
+          <Row
+            label="Guests"
+            value={[lead.adultsCount ? `${lead.adultsCount} adults` : null, lead.childrenCount ? `${lead.childrenCount} children` : null]
+              .filter(Boolean)
+              .join(", ") || "—"}
+          />
+          <Row
+            label="Budget"
+            value={lead.budgetPerNightPaise != null ? `₹${Math.round(lead.budgetPerNightPaise / 100).toLocaleString("en-IN")}/night` : "—"}
+          />
+          <Row label="Location" value={lead.preferredLocation || "—"} />
+          <Row
+            label="Requirements"
+            value={
+              [lead.propertyType, lead.bedrooms ? `${lead.bedrooms}BHK` : null, lead.privatePoolRequired ? "Pool" : null, lead.petFriendly ? "Pet-friendly" : null]
+                .filter(Boolean)
+                .join(" · ") || "—"
+            }
+          />
+        </dl>
+      ) : (
+        <div className="mt-3 grid gap-2 rounded-lg border border-[hsl(38_18%_90%)] bg-[hsl(38_30%_97%)] p-3">
+          <p className="text-[11px] text-[#8A8072]">Editing these refreshes the matching-properties list once saved.</p>
+          <div className="grid grid-cols-2 gap-2">
+            <Input value={adults} onChange={(e) => setAdults(e.target.value)} type="number" min={0} placeholder="Adults" className="h-8 bg-white text-xs" />
+            <Input value={children} onChange={(e) => setChildren(e.target.value)} type="number" min={0} placeholder="Children" className="h-8 bg-white text-xs" />
+          </div>
+          <Input value={budget} onChange={(e) => setBudget(e.target.value)} type="number" min={0} placeholder="Budget / night (₹)" className="h-8 bg-white text-xs" />
+          <Input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Preferred location" className="h-8 bg-white text-xs" />
+          <div className="grid grid-cols-2 gap-2">
+            <Select value={propertyType} onValueChange={(v) => setPropertyType(v ?? undefined)}>
+              <SelectTrigger className="h-8 text-xs">
+                <SelectValue placeholder="Property type">{(v: string | null) => (v ? v[0].toUpperCase() + v.slice(1) : "Property type")}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {PROPERTY_TYPES.map((t) => (
+                  <SelectItem key={t} value={t}>
+                    {t[0].toUpperCase() + t.slice(1)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Input value={bedrooms} onChange={(e) => setBedrooms(e.target.value)} type="number" min={0} placeholder="Bedrooms" className="h-8 bg-white text-xs" />
+          </div>
+          <div className="flex items-center gap-4 text-xs">
+            <label className="flex items-center gap-1.5">
+              <input type="checkbox" checked={pool} onChange={(e) => setPool(e.target.checked)} className="h-3.5 w-3.5 rounded border-border" />
+              Private pool required
+            </label>
+            <label className="flex items-center gap-1.5">
+              <input type="checkbox" checked={pet} onChange={(e) => setPet(e.target.checked)} className="h-3.5 w-3.5 rounded border-border" />
+              Pet-friendly
+            </label>
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" size="sm" variant="outline" onClick={cancel} disabled={pending}>
+              Cancel
+            </Button>
+            <Button type="button" size="sm" onClick={save} disabled={pending}>
+              {pending ? "Saving…" : "Save"}
+            </Button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
@@ -203,6 +321,7 @@ function TimelineCard({
   staff,
   savedReplies,
   lead,
+  selectedMatches,
 }: {
   leadId: string;
   timeline: LeadActivityRow[];
@@ -210,6 +329,7 @@ function TimelineCard({
   staff: StaffOption[];
   savedReplies: SavedReplyRow[];
   lead: LeadRow;
+  selectedMatches: PropertyMatch[];
 }) {
   const [pending, start] = useTransition();
   const [type, setType] = useState<(typeof TIMELINE_ENTRY_TYPES)[number]>("outgoing_message");
@@ -221,11 +341,19 @@ function TimelineCard({
   function insertQuickReply(replyId: string) {
     const reply = savedReplies.find((r) => r.id === replyId);
     if (!reply || !bodyRef.current) return;
+    const first = selectedMatches[0];
+    const price = first
+      ? first.liveVerified && first.liveNightlyPrice != null
+        ? `₹${Math.round(first.liveNightlyPrice).toLocaleString("en-IN")}/night`
+        : `from ₹${Math.round(first.listPricePerNight).toLocaleString("en-IN")}/night`
+      : undefined;
     const rendered = renderReplyTemplate(reply.body, {
       guestName: lead.guestName,
       checkIn: lead.checkIn,
       checkOut: lead.checkOut,
       numberOfGuests: (lead.adultsCount ?? 0) + (lead.childrenCount ?? 0) || undefined,
+      propertyName: first?.name,
+      price,
     });
     bodyRef.current.value = rendered;
   }
@@ -506,8 +634,17 @@ function FollowUpsCard({
   );
 }
 
-function PropertyMatchingCard({ leadId, matches }: { leadId: string; matches: PropertyMatch[] }) {
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+function PropertyMatchingCard({
+  leadId,
+  matches,
+  selected,
+  setSelected,
+}: {
+  leadId: string;
+  matches: PropertyMatch[];
+  selected: Set<string>;
+  setSelected: Dispatch<SetStateAction<Set<string>>>;
+}) {
   const [pending, start] = useTransition();
 
   function toggle(slug: string) {
@@ -527,7 +664,14 @@ function PropertyMatchingCard({ leadId, matches }: { leadId: string; matches: Pr
         toast.error(res.error ?? "Could not share");
         return;
       }
-      toast.success("Logged to the conversation — copy it from the timeline above to send manually");
+      if (res.message) {
+        navigator.clipboard.writeText(res.message).then(
+          () => toast.success("Copied — paste it to the guest."),
+          () => toast.success("Logged to the conversation — copy it from the timeline above to send manually"),
+        );
+      } else {
+        toast.success("Logged to the conversation — copy it from the timeline above to send manually");
+      }
       setSelected(new Set());
     });
   }

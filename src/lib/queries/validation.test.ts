@@ -2,7 +2,7 @@
  * Add-Enquiry validation tests — Milestone 1. Pure, no database.
  */
 import { describe, expect, it } from "vitest";
-import { createLeadSchema, updateLeadStatusSchema } from "./validation";
+import { createLeadSchema, updateLeadStatusSchema, updateLeadCriteriaSchema } from "./validation";
 
 describe("createLeadSchema", () => {
   const base = { guestName: "Rahul Sharma", phone: "+91 98765 43210", channel: "whatsapp" as const };
@@ -73,5 +73,46 @@ describe("updateLeadStatusSchema", () => {
   it("rejects a non-uuid id", () => {
     const result = updateLeadStatusSchema.safeParse({ id: "not-a-uuid", status: "NEW" });
     expect(result.success).toBe(false);
+  });
+});
+
+describe("updateLeadCriteriaSchema", () => {
+  const id = "123e4567-e89b-12d3-a456-426614174000";
+
+  it("accepts a partial update with just one field", () => {
+    const result = updateLeadCriteriaSchema.safeParse({ id, budgetPerNightRupees: 25000 });
+    expect(result.success).toBe(true);
+  });
+
+  it("accepts an update with no optional fields at all", () => {
+    const result = updateLeadCriteriaSchema.safeParse({ id });
+    expect(result.success).toBe(true);
+  });
+
+  it("rejects a non-uuid id", () => {
+    const result = updateLeadCriteriaSchema.safeParse({ id: "not-a-uuid" });
+    expect(result.success).toBe(false);
+  });
+
+  it("rejects an unknown property type", () => {
+    const result = updateLeadCriteriaSchema.safeParse({ id, propertyType: "treehouse" });
+    expect(result.success).toBe(false);
+  });
+
+  it("coerces numeric-looking string fields", () => {
+    const result = updateLeadCriteriaSchema.safeParse({
+      id,
+      adultsCount: "6",
+      bedrooms: "4",
+      budgetPerNightRupees: "30000",
+      privatePoolRequired: "true",
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.adultsCount).toBe(6);
+      expect(result.data.bedrooms).toBe(4);
+      expect(result.data.budgetPerNightRupees).toBe(30000);
+      expect(result.data.privatePoolRequired).toBe(true);
+    }
   });
 });

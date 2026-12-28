@@ -164,7 +164,7 @@ transactional post-stay follow-up, not an ad). Language: English.
 
 **`review_request`**
 ```
-🏡 How was {{1}}, {{2}}?
+🏡 Hi {{1}}! How was your stay at {{2}}?
 
 We'd love to hear about your stay. Share your review here (takes 2 minutes):
 {{3}}

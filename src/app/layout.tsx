@@ -77,14 +77,20 @@ export const metadata: Metadata = {
   },
   // Explicit icon links so Google + every browser pick the right size.
   // Google specifically requires a multiple of 48px — these are 48, 96, 192, 512.
+  //
+  // Filenames carry a "-v2" suffix (favicon redesign, 2026-12-28) rather than
+  // reusing icon-48.png etc — Chrome's favicon cache keys on URL, not content,
+  // and is known not to reliably re-fetch when the same URL's bytes change
+  // (confirmed: clearing history for the site did not pick up the new design).
+  // Bump this suffix again if the icon ever needs to change in the future.
   icons: {
     icon: [
-      { url: "/icon-48.png", sizes: "48x48", type: "image/png" },
-      { url: "/icon-96.png", sizes: "96x96", type: "image/png" },
-      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
-      { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
+      { url: "/icon-48-v2.png", sizes: "48x48", type: "image/png" },
+      { url: "/icon-96-v2.png", sizes: "96x96", type: "image/png" },
+      { url: "/icon-192-v2.png", sizes: "192x192", type: "image/png" },
+      { url: "/icon-512-v2.png", sizes: "512x512", type: "image/png" },
     ],
-    apple: "/icon-192.png",
+    apple: "/icon-192-v2.png",
   },
 };
 

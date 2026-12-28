@@ -137,6 +137,16 @@ export async function setManualAvailability(
   return serviceFetch("/api/service/availability", { method: "POST", body: JSON.stringify(input) });
 }
 
+// The Desk does a live Airbnb lookup per request with no caching — under
+// load (or when Airbnb itself is slow) this has been observed taking 40+
+// seconds, which blocks the entire query detail page's render since this
+// call happens server-side before the page can respond. Capping it means a
+// slow Desk degrades to the existing "live pricing couldn't be verified"
+// banner within a few seconds instead of freezing the page — list prices
+// still show either way, this only bounds how long staff wait to find out
+// whether the live price came through.
+const SEARCH_TIMEOUT_MS = 8000;
+
 export async function searchAvailability(
   params: AvailabilitySearchParams
 ): Promise<{ results: AvailabilitySearchResult[]; nights: number } | { error: string }> {
@@ -152,6 +162,7 @@ export async function searchAvailability(
       },
       body: JSON.stringify(params),
       cache: "no-store",
+      signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),
     });
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
@@ -159,6 +170,9 @@ export async function searchAvailability(
     }
     return res.json();
   } catch (err) {
+    if (err instanceof Error && err.name === "TimeoutError") {
+      return { error: `Availability Desk did not respond within ${SEARCH_TIMEOUT_MS / 1000}s` };
+    }
     return { error: err instanceof Error ? err.message : "Failed to reach the Availability Desk" };
   }
 }

@@ -735,22 +735,50 @@ function PropertyMatchingCard({
     });
   }
 
-  function confirmShare() {
+  /** Logs the (possibly staff-edited) preview as sent, then resets the
+   *  card's selection state — the one step both "Copy & log" and "Open in
+   *  WhatsApp" share, since the only thing that differs between them is
+   *  how the text actually reaches the guest. */
+  function logShareAndReset(onLogged: (message: string) => void) {
     if (!preview) return;
+    const message = preview;
     start(async () => {
-      const res = await shareSelectedPropertiesAction({ leadId, slugs: [...selected], message: preview });
+      const res = await shareSelectedPropertiesAction({ leadId, slugs: [...selected], message });
       if (!res.ok) {
         toast.error(res.error ?? "Could not share");
         return;
       }
-      navigator.clipboard.writeText(preview).then(
-        () => toast.success("Copied — paste it to the guest."),
-        () => toast.success("Logged to the conversation — copy it from the timeline above to send manually"),
-      );
+      onLogged(message);
       setSelected(new Set());
       setQuickReplyId(undefined);
       setPriceOverrides({});
       setPreview(null);
+    });
+  }
+
+  function confirmShare() {
+    logShareAndReset((message) => {
+      navigator.clipboard.writeText(message).then(
+        () => toast.success("Copied — paste it to the guest."),
+        () => toast.success("Logged to the conversation — copy it from the timeline above to send manually"),
+      );
+    });
+  }
+
+  /** Opens WhatsApp with the guest's chat already showing this exact text in
+   *  the compose box — staff still has to tap Send themselves inside
+   *  WhatsApp (never sent via any API), but there's no more copy/switch-
+   *  app/paste. Falls back to the clipboard-copy flow when the lead has no
+   *  usable phone number rather than silently doing nothing. */
+  function openInWhatsApp() {
+    const phone = lead.phoneNormalized || lead.phone.replace(/\D/g, "");
+    if (!phone) {
+      toast.error("No usable phone number on this lead — use Copy & log instead");
+      return;
+    }
+    logShareAndReset((message) => {
+      window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer");
+      toast.success("Opened in WhatsApp — tap Send there to deliver it.");
     });
   }
 
@@ -767,13 +795,27 @@ function PropertyMatchingCard({
           rows={10}
           className="mt-3 bg-[hsl(38_30%_97%)] text-xs"
         />
-        <div className="mt-3 flex gap-2">
-          <Button type="button" size="sm" variant="outline" className="flex-1" onClick={() => setPreview(null)} disabled={pending}>
-            Back
+        <div className="mt-3 grid gap-2">
+          <Button
+            type="button"
+            size="sm"
+            className="bg-[#25D366] text-white hover:bg-[#1DA851]"
+            onClick={openInWhatsApp}
+            disabled={pending || !preview.trim()}
+          >
+            {pending ? "Opening…" : "Open in WhatsApp"}
           </Button>
-          <Button type="button" size="sm" className="flex-1" onClick={confirmShare} disabled={pending || !preview.trim()}>
-            {pending ? "Sharing…" : "Copy & log"}
-          </Button>
+          <div className="flex gap-2">
+            <Button type="button" size="sm" variant="outline" className="flex-1" onClick={() => setPreview(null)} disabled={pending}>
+              Back
+            </Button>
+            <Button type="button" size="sm" variant="outline" className="flex-1" onClick={confirmShare} disabled={pending || !preview.trim()}>
+              {pending ? "Sharing…" : "Copy & log instead"}
+            </Button>
+          </div>
+          <p className="text-center text-[10px] text-[#8A8072]">
+            Either way, you still tap Send yourself — nothing here is sent automatically.
+          </p>
         </div>
       </section>
     );

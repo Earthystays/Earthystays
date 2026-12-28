@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, useTransition, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition, type Dispatch, type SetStateAction } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { ArrowLeft, Copy, Paperclip, ExternalLink, FileText, Pencil } from "lucide-react";
@@ -189,6 +189,17 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
 function GuestDetailsCard({ lead, accounts }: { lead: LeadRow; accounts: AccountOption[] }) {
   const [editing, setEditing] = useState(false);
   const [pending, start] = useTransition();
+
+  // Lets the "no stay dates" nudge in Matching Properties jump straight into
+  // edit mode here, instead of just scrolling up and leaving staff to find
+  // the pencil icon themselves.
+  useEffect(() => {
+    function openEdit() {
+      setEditing(true);
+    }
+    window.addEventListener("earthy:open-guest-details-edit", openEdit);
+    return () => window.removeEventListener("earthy:open-guest-details-edit", openEdit);
+  }, []);
   const account = lead.communicationAccountId
     ? accounts.find((a) => a.id === lead.communicationAccountId)
     : undefined;
@@ -251,7 +262,7 @@ function GuestDetailsCard({ lead, accounts }: { lead: LeadRow; accounts: Account
   }
 
   return (
-    <section className="rounded-2xl border border-[hsl(38_18%_88%)] bg-white p-5">
+    <section id="guest-details-card" className="rounded-2xl border border-[hsl(38_18%_88%)] bg-white p-5">
       <div className="flex items-center justify-between">
         <h2 className="font-display text-base">Guest Details</h2>
         {!editing && (
@@ -827,6 +838,19 @@ function PropertyMatchingCard({
       <p className="mt-1 text-[11px] text-[#8A8072]">
         From the site&apos;s own listings. Prices marked &ldquo;not verified&rdquo; are list price only — never a live quote.
       </p>
+
+      {matches.length > 0 && (!lead.checkIn || !lead.checkOut) && (
+        <button
+          type="button"
+          onClick={() => {
+            document.getElementById("guest-details-card")?.scrollIntoView({ behavior: "smooth", block: "start" });
+            window.dispatchEvent(new Event("earthy:open-guest-details-edit"));
+          }}
+          className="mt-3 w-full rounded-lg border border-[hsl(38_30%_82%)] bg-[hsl(38_30%_95%)] px-3 py-2 text-left text-[11px] text-[#8A6B45] hover:bg-[hsl(38_30%_92%)]"
+        >
+          No stay dates set, so every price below is unverified list price. <span className="font-medium underline">Add dates ↑</span> to see live, confirmed pricing before you share.
+        </button>
+      )}
 
       <ul className="mt-3 space-y-2">
         {matches.length === 0 && <li className="text-xs text-[#8A8072]">No matching properties for these requirements yet.</li>}

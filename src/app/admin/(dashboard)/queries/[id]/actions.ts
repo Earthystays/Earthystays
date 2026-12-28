@@ -153,7 +153,7 @@ export async function previewShareMessageAction(
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
-  const { leadId, slugs, customNote } = parsed.data;
+  const { leadId, slugs, customNote, priceOverrides } = parsed.data;
 
   const lead = await getLead(leadId);
   if (!lead) return { ok: false, error: "Lead not found" };
@@ -162,7 +162,7 @@ export async function previewShareMessageAction(
   const selected = matches.filter((m) => slugs.includes(m.slug));
   if (selected.length === 0) return { ok: false, error: "Those properties are no longer available to share" };
 
-  return { ok: true, message: buildPropertySharingMessage(lead, selected, { customNote }) };
+  return { ok: true, message: buildPropertySharingMessage(lead, selected, { customNote, priceOverrides }) };
 }
 
 export async function shareSelectedPropertiesAction(
@@ -173,7 +173,7 @@ export async function shareSelectedPropertiesAction(
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
-  const { leadId, slugs, customNote, message: editedMessage } = parsed.data;
+  const { leadId, slugs, customNote, priceOverrides, message: editedMessage } = parsed.data;
 
   const lead = await getLead(leadId);
   if (!lead) return { ok: false, error: "Lead not found" };
@@ -188,7 +188,7 @@ export async function shareSelectedPropertiesAction(
 
   // An edited preview is logged verbatim — never silently regenerated out
   // from under a staff edit.
-  const message = editedMessage ?? buildPropertySharingMessage(lead, selected, { customNote });
+  const message = editedMessage ?? buildPropertySharingMessage(lead, selected, { customNote, priceOverrides });
   await addLeadTimelineEntry(leadId, { type: "property_shared", body: message });
 
   await logAdminAction({

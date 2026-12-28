@@ -149,4 +149,25 @@ describe("previewShareMessageSchema / shareSelectedPropertiesSchema", () => {
     });
     expect(result.success).toBe(true);
   });
+
+  it("accepts per-property price overrides keyed by slug", () => {
+    const result = previewShareMessageSchema.safeParse({
+      leadId,
+      slugs: ["casa-azul"],
+      priceOverrides: { "casa-azul": "22000" },
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.priceOverrides?.["casa-azul"]).toBe(22000);
+    }
+  });
+
+  it("rejects a negative price override", () => {
+    const result = previewShareMessageSchema.safeParse({
+      leadId,
+      slugs: ["casa-azul"],
+      priceOverrides: { "casa-azul": -500 },
+    });
+    expect(result.success).toBe(false);
+  });
 });

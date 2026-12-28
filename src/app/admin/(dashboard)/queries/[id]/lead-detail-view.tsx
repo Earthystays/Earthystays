@@ -688,6 +688,12 @@ function PropertyMatchingCard({
   const [pending, start] = useTransition();
   const [quickReplyId, setQuickReplyId] = useState<string | undefined>(undefined);
   const [preview, setPreview] = useState<string | null>(null);
+  // Staff's own quote per property, keyed by slug — e.g. a negotiated or
+  // marked-up rate, deliberately different from the website's list price or
+  // the live Airbnb price. Kept as strings (raw input values) and parsed
+  // only when building the message, same pattern as GuestDetailsCard's
+  // numeric fields.
+  const [priceOverrides, setPriceOverrides] = useState<Record<string, string>>({});
 
   function toggle(slug: string) {
     setSelected((prev) => {
@@ -699,12 +705,24 @@ function PropertyMatchingCard({
     });
   }
 
+  function parsedPriceOverrides(): Record<string, number> {
+    const out: Record<string, number> = {};
+    for (const [slug, raw] of Object.entries(priceOverrides)) {
+      if (selected.has(slug) && raw.trim()) {
+        const n = Number(raw);
+        if (Number.isFinite(n) && n >= 0) out[slug] = n;
+      }
+    }
+    return out;
+  }
+
   function openPreview() {
     const quickReply = savedReplies.find((r) => r.id === quickReplyId);
     const firstMatch = matches.find((m) => selected.has(m.slug));
     const customNote = quickReply ? renderQuickReplyBody(quickReply, lead, firstMatch) : undefined;
+    const priceOverridesInput = parsedPriceOverrides();
     start(async () => {
-      const res = await previewShareMessageAction({ leadId, slugs: [...selected], customNote });
+      const res = await previewShareMessageAction({ leadId, slugs: [...selected], customNote, priceOverrides: priceOverridesInput });
       if (!res.ok) {
         toast.error(res.error ?? "Could not build the message");
         return;
@@ -731,6 +749,7 @@ function PropertyMatchingCard({
       );
       setSelected(new Set());
       setQuickReplyId(undefined);
+      setPriceOverrides({});
       setPreview(null);
     });
   }
@@ -817,6 +836,16 @@ function PropertyMatchingCard({
                   <span className="text-[#B36B1E]">from ₹{Math.round(m.listPricePerNight).toLocaleString("en-IN")}/night · not verified</span>
                 )}
               </p>
+              {selected.has(m.slug) && (
+                <Input
+                  value={priceOverrides[m.slug] ?? ""}
+                  onChange={(e) => setPriceOverrides((prev) => ({ ...prev, [m.slug]: e.target.value }))}
+                  type="number"
+                  min={0}
+                  placeholder="Your quote for this guest (₹/night, optional)"
+                  className="mt-1.5 h-7 bg-white text-[11px]"
+                />
+              )}
             </div>
           </li>
         ))}

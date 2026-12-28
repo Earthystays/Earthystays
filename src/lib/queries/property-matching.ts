@@ -202,8 +202,20 @@ function buildStaySummaryLine(lead: LeadRow): string | null {
 }
 
 /** Never invents a price or an availability status: uses live data when
- *  verified, otherwise says plainly that it still needs checking. */
-function buildPriceAndAvailabilityLine(p: PropertyMatch): string {
+ *  verified, otherwise says plainly that it still needs checking.
+ *  `overrideNightlyRupees` is a staff-entered quote — e.g. a negotiated or
+ *  marked-up rate that's deliberately different from both the website's
+ *  list price and the Airbnb-sourced live price — and always wins over
+ *  both when present, since it's the number staff actually chose to send. */
+function buildPriceAndAvailabilityLine(p: PropertyMatch, overrideNightlyRupees?: number): string {
+  if (overrideNightlyRupees != null) {
+    const status = p.liveVerified
+      ? p.liveStatus === "available"
+        ? " — available for your dates"
+        : " — please check availability for your dates"
+      : "";
+    return `${formatMoney(overrideNightlyRupees)}/night${status}`;
+  }
   if (!p.liveVerified) {
     return `from ${formatMoney(p.listPricePerNight)}/night — confirming live availability for your dates`;
   }
@@ -220,11 +232,14 @@ function buildPriceAndAvailabilityLine(p: PropertyMatch): string {
  *  indentation per field so it reads cleanly regardless of channel.
  *  `customNote` is a staff-chosen Quick Reply (already rendered with its own
  *  placeholders) dropped in right after the stay summary — an optional,
- *  personalized opening before the structured property list. */
+ *  personalized opening before the structured property list. `priceOverrides`
+ *  (keyed by property slug) lets staff quote their own per-night rate
+ *  instead of the website's list price or the Airbnb-sourced live price —
+ *  for whenever what's actually offered to this guest differs from both. */
 export function buildPropertySharingMessage(
   lead: LeadRow,
   selected: PropertyMatch[],
-  opts?: { customNote?: string },
+  opts?: { customNote?: string; priceOverrides?: Record<string, number> },
 ): string {
   const lines: string[] = [];
   lines.push(`Hi ${lead.guestName}!`);
@@ -250,7 +265,7 @@ export function buildPropertySharingMessage(
     const place = [p.city, p.state].filter(Boolean).join(", ");
     lines.push(`${i + 1}. ${p.name}${place ? ` — ${place}` : ""}`);
     lines.push(`   ${p.bedrooms} BHK · up to ${p.maxGuests} guests${p.hasPrivatePool ? " · private pool" : ""}`);
-    lines.push(`   ${buildPriceAndAvailabilityLine(p)}`);
+    lines.push(`   ${buildPriceAndAvailabilityLine(p, opts?.priceOverrides?.[p.slug])}`);
     lines.push(`   View & check availability: https://earthystays.com${p.propertyUrl}`);
     if (p.brochureUrl) lines.push(`   Property brochure (PDF): https://earthystays.com${p.brochureUrl}`);
     if (i < selected.length - 1) lines.push("");

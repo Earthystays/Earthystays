@@ -125,6 +125,9 @@ export const previewShareMessageSchema = z.object({
   /** Pre-rendered Quick Reply text staff chose to open the message with —
    *  inserted as-is, right after the stay summary. */
   customNote: z.string().trim().optional(),
+  /** Staff's own per-night quote for a property, keyed by slug — overrides
+   *  both the website list price and the live Airbnb price in the message. */
+  priceOverrides: z.record(z.string(), z.coerce.number().min(0)).optional(),
 });
 
 export const shareSelectedPropertiesSchema = previewShareMessageSchema.extend({

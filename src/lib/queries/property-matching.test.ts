@@ -326,4 +326,51 @@ describe("buildPropertySharingMessage", () => {
     ]);
     expect(msg).not.toContain("brochure");
   });
+
+  it("quotes the staff's own override price instead of the live or list price", () => {
+    const msg = buildPropertySharingMessage(
+      lead({ guestName: "Priya" }),
+      [
+        {
+          slug: "casa-azul",
+          name: "Casa Azul",
+          bedrooms: 3,
+          maxGuests: 6,
+          hasPrivatePool: false,
+          listPricePerNight: 20000,
+          liveStatus: "available",
+          liveNightlyPrice: 18500,
+          liveTotalPrice: null,
+          liveNote: null,
+          liveVerified: true,
+          propertyUrl: "/villas/casa-azul",
+        },
+      ],
+      { priceOverrides: { "casa-azul": 22000 } },
+    );
+    expect(msg).toContain("₹22,000/night");
+    expect(msg).toContain("available for your dates");
+    expect(msg).not.toContain("18,500");
+    expect(msg).not.toContain("20,000");
+  });
+
+  it("leaves properties without an override on their usual price", () => {
+    const msg = buildPropertySharingMessage(
+      lead({ guestName: "Priya" }),
+      [
+        {
+          slug: "casa-azul",
+          name: "Casa Azul",
+          bedrooms: 3,
+          maxGuests: 6,
+          hasPrivatePool: false,
+          listPricePerNight: 20000,
+          liveVerified: false,
+          propertyUrl: "/villas/casa-azul",
+        },
+      ],
+      { priceOverrides: { "some-other-slug": 22000 } },
+    );
+    expect(msg).toContain("from ₹20,000");
+  });
 });

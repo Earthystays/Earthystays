@@ -397,10 +397,14 @@ export function AvailabilitySearch({
                         <span
                           title={`${STATUS_LABEL[r.status]} · ${SOURCE_LABEL[r.source]}${r.note ? ` — ${r.note}` : ""}`}
                           className={`inline-flex h-6 w-8 items-center justify-center rounded-full text-xs font-semibold ${
-                            r.status === "available" ? "bg-[#E4EAD9] text-[#5D7050]" : "bg-[#F6D8D4] text-[#B84A45]"
+                            r.status === "available"
+                              ? "bg-[#E4EAD9] text-[#5D7050]"
+                              : r.status === "unavailable"
+                              ? "bg-[#F6D8D4] text-[#B84A45]"
+                              : "bg-[#F3E7C9] text-[#9A7B2E]"
                           }`}
                         >
-                          {r.status === "available" ? "A" : "NA"}
+                          {r.status === "available" ? "A" : r.status === "unavailable" ? "NA" : "?"}
                         </span>
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-right" data-numeric="true">

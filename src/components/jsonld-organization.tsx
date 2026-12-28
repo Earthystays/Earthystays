@@ -27,7 +27,7 @@ export function OrganizationJsonLd() {
     name: "Earthy Stays",
     legalName: "Earthy Stays",
     url: "https://earthystays.com",
-    logo: "https://earthystays.com/icon-512-v2.png",
+    logo: "https://earthystays.com/icon-512.png",
     image: "https://earthystays.com/opengraph-image.jpg",
     description:
       "Curated villa rentals across India — Goa beachfront homes, hill retreats, heritage stays. Private pools, full staff, unforgettable stays.",

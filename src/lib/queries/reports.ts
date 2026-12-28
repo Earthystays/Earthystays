@@ -42,6 +42,17 @@ export type EnquiryReport = {
   totalBySource: GroupCount[];
   byWhatsAppNumber: GroupCount[];
   byStaff: GroupCount[];
+  /** Workload/accountability breakdown per active staff member — label-based
+   *  (by assignedStaffId), not actor-based; see getEnquiryReport for why. */
+  staffPerformance: Array<{
+    staffId: string;
+    name: string;
+    openLeads: number;
+    totalLeadsInRange: number;
+    bookedInRange: number;
+    conversionRate: number;
+    avgResponseTimeHours: number | null;
+  }>;
   byLocation: GroupCount[];
   byPropertyType: GroupCount[];
   byBudget: GroupCount[];
@@ -155,21 +166,63 @@ export async function getEnquiryReport(range: DateRange): Promise<EnquiryReport>
     activitiesByLead.set(a.leadId, list);
   }
 
-  let totalResponseHours = 0;
-  let avgResponseSampleSize = 0;
-  for (const lead of leads) {
+  // Hours until the first real response for one lead — pulled out so the
+  // global average below and the per-staff breakdown further down use the
+  // exact same definition of "responded," rather than two implementations
+  // quietly drifting apart.
+  function firstResponseHours(lead: LeadRow): number | null {
     const acts = (activitiesByLead.get(lead.id) ?? []).slice().sort(
       (a, b) => a.createdAt.getTime() - b.createdAt.getTime(),
     );
     const firstResponse = acts.find(
       (a) => a.type === "outgoing_message" || (a.type === "status_changed" && a.toStatus && a.toStatus !== "NEW"),
     );
-    if (firstResponse) {
-      totalResponseHours += hoursBetween(lead.createdAt, firstResponse.createdAt);
+    return firstResponse ? hoursBetween(lead.createdAt, firstResponse.createdAt) : null;
+  }
+
+  let totalResponseHours = 0;
+  let avgResponseSampleSize = 0;
+  for (const lead of leads) {
+    const hours = firstResponseHours(lead);
+    if (hours !== null) {
+      totalResponseHours += hours;
       avgResponseSampleSize += 1;
     }
   }
   const avgResponseTimeHours = avgResponseSampleSize > 0 ? round1(totalResponseHours / avgResponseSampleSize) : null;
+
+  // Workload/accountability breakdown — label-based (by assignedStaffId),
+  // not actor-based, since there's no per-staff login to attribute actions
+  // to an individual. "Open workload" deliberately uses `allLeads` (every
+  // lead ever created), not the date-range-filtered `leads`, since "how
+  // much is on someone's plate right now" isn't a date-range question.
+  const OPEN_STATUSES_EXCLUDED = new Set(["BOOKED", "LOST"]);
+  const staffPerformance = staffList
+    .filter((s) => s.isActive)
+    .map((s) => {
+      const openLeads = allLeads.filter((l) => l.assignedStaffId === s.id && !OPEN_STATUSES_EXCLUDED.has(l.status)).length;
+      const leadsInRange = leads.filter((l) => l.assignedStaffId === s.id);
+      const bookedInRange = leadsInRange.filter((l) => l.status === "BOOKED").length;
+      let staffResponseHours = 0;
+      let staffResponseSample = 0;
+      for (const lead of leadsInRange) {
+        const hours = firstResponseHours(lead);
+        if (hours !== null) {
+          staffResponseHours += hours;
+          staffResponseSample += 1;
+        }
+      }
+      return {
+        staffId: s.id,
+        name: s.name,
+        openLeads,
+        totalLeadsInRange: leadsInRange.length,
+        bookedInRange,
+        conversionRate: leadsInRange.length > 0 ? round1((bookedInRange / leadsInRange.length) * 100) : 0,
+        avgResponseTimeHours: staffResponseSample > 0 ? round1(staffResponseHours / staffResponseSample) : null,
+      };
+    })
+    .sort((a, b) => b.openLeads - a.openLeads);
 
   const lostActivities = allActivities.filter((a) => leadIds.has(a.leadId) && a.type === "status_changed" && a.toStatus === "LOST");
   const lostReasons = groupCount(lostActivities, (a) => formatLostReason(a.note), (k) => k);
@@ -215,6 +268,7 @@ export async function getEnquiryReport(range: DateRange): Promise<EnquiryReport>
     totalBySource,
     byWhatsAppNumber,
     byStaff,
+    staffPerformance,
     byLocation: byLocation.slice(0, 15),
     byPropertyType,
     byBudget,

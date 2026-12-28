@@ -24,7 +24,15 @@ import * as schema from "./schema";
 import { setContactConsent } from "../lib/queries/contacts";
 import { resolveSegment } from "../lib/queries/segments";
 import { createLeadFromWebsiteInquiry } from "../lib/queries/website-leads";
-import { findLeadRefsForWebsiteInquiries, createLead, addLeadTimelineEntry } from "../lib/queries/service";
+import {
+  findLeadRefsForWebsiteInquiries,
+  createLead,
+  addLeadTimelineEntry,
+  assignLead,
+  createStaff,
+  updateLeadStatus,
+} from "../lib/queries/service";
+import { getEnquiryReport } from "../lib/queries/reports";
 import type { StoredInquiry } from "../app/api/inquiries/route";
 
 const HAS_DB = !!process.env.DATABASE_URL;
@@ -146,4 +154,58 @@ describe.skipIf(!HAS_DB)("query & marketing management (integration)", () => {
       await db.delete(schema.leads).where(eq(schema.leads.id, lead.id));
     }
   });
+
+  it("assignLead() logs a descriptive note naming the old and new staff member", async () => {
+    const db = getDb();
+    const staffA = await createStaff({ name: "IT Phase2B Staff A" });
+    const staffB = await createStaff({ name: "IT Phase2B Staff B" });
+    const lead = await createLead({ guestName: "IT Phase2B Reassign Guest", phone: "9000000011", channel: "website" });
+    try {
+      await assignLead(lead.id, staffA.id);
+      await assignLead(lead.id, staffB.id);
+
+      const rows = await db.query.leadActivities.findMany({
+        where: eq(schema.leadActivities.leadId, lead.id),
+        orderBy: (t, { asc }) => [asc(t.createdAt)],
+      });
+      const assignments = rows.filter((r) => r.type === "assigned");
+      expect(assignments).toHaveLength(2);
+      expect(assignments[0].note).toBe("Unassigned → IT Phase2B Staff A");
+      expect(assignments[1].note).toBe("IT Phase2B Staff A → IT Phase2B Staff B");
+    } finally {
+      await db.delete(schema.leadActivities).where(eq(schema.leadActivities.leadId, lead.id));
+      await db.delete(schema.leads).where(eq(schema.leads.id, lead.id));
+      await db.delete(schema.staff).where(inArray(schema.staff.id, [staffA.id, staffB.id]));
+    }
+  });
+
+  it("getEnquiryReport()'s staffPerformance reflects open workload and conversion for a real staff member", async () => {
+    // getEnquiryReport() fetches every lead/activity in the table (same
+    // fetch-all-then-reduce convention as the rest of this file's
+    // service), so it's slower than the other cases here — not a logic
+    // issue, just proportional to however many real rows already exist.
+    const db = getDb();
+    const staffMember = await createStaff({ name: "IT Phase2B Report Staff" });
+    const openLead = await createLead({ guestName: "IT Phase2B Open Lead", phone: "9000000012", channel: "website" });
+    const bookedLead = await createLead({ guestName: "IT Phase2B Booked Lead", phone: "9000000013", channel: "website" });
+    try {
+      await assignLead(openLead.id, staffMember.id);
+      await assignLead(bookedLead.id, staffMember.id);
+      await updateLeadStatus(bookedLead.id, "BOOKED");
+
+      const report = await getEnquiryReport({});
+      const row = report.staffPerformance.find((s) => s.staffId === staffMember.id);
+      expect(row).toBeDefined();
+      expect(row?.openLeads).toBe(1); // bookedLead is excluded (status BOOKED)
+      expect(row?.totalLeadsInRange).toBe(2);
+      expect(row?.bookedInRange).toBe(1);
+      expect(row?.conversionRate).toBe(50);
+    } finally {
+      for (const l of [openLead, bookedLead]) {
+        await db.delete(schema.leadActivities).where(eq(schema.leadActivities.leadId, l.id));
+        await db.delete(schema.leads).where(eq(schema.leads.id, l.id));
+      }
+      await db.delete(schema.staff).where(eq(schema.staff.id, staffMember.id));
+    }
+  }, 20000);
 });

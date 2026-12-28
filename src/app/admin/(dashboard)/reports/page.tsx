@@ -108,6 +108,33 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         )}
       </Section>
 
+      {/* Staff workload & performance — label-based (assigned-to), not
+          actor-based, since there's no per-staff login in this app yet. */}
+      <Section
+        title="Staff workload & performance"
+        caveat="Open leads reflects right now, regardless of date range; the rest reflects the range above."
+        exportHref={exportHref("staff_performance", from, to)}
+      >
+        {report.staffPerformance.length === 0 ? (
+          <EmptyRow />
+        ) : (
+          <Table headers={["Staff", "Open leads", "Leads in range", "Booked", "Conversion", "Avg response"]}>
+            {report.staffPerformance.map((s) => (
+              <tr key={s.staffId} className="border-b border-[hsl(38_18%_94%)] last:border-0">
+                <td className="px-4 py-2.5 text-[13px] text-[#2A2A2A]">{s.name}</td>
+                <td className="admin-numeric px-4 py-2.5 text-[13px]">{s.openLeads}</td>
+                <td className="admin-numeric px-4 py-2.5 text-[13px]">{s.totalLeadsInRange}</td>
+                <td className="admin-numeric px-4 py-2.5 text-[13px]">{s.bookedInRange}</td>
+                <td className="admin-numeric px-4 py-2.5 text-[13px] font-medium text-[#3E6B4C]">{s.conversionRate}%</td>
+                <td className="admin-numeric px-4 py-2.5 text-[13px]">
+                  {s.avgResponseTimeHours !== null ? `${s.avgResponseTimeHours}h` : "—"}
+                </td>
+              </tr>
+            ))}
+          </Table>
+        )}
+      </Section>
+
       {/* Lost reasons */}
       <Section
         title="Lost enquiry reasons"

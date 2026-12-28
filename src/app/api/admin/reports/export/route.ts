@@ -7,6 +7,7 @@ const SECTIONS = [
   "total_by_source",
   "by_whatsapp_number",
   "by_staff",
+  "staff_performance",
   "by_location",
   "by_property_type",
   "by_budget",
@@ -62,6 +63,19 @@ export async function GET(request: Request) {
       break;
     case "by_staff":
       csv = toCsv(["Label", "Count"], report.byStaff.map((g) => [g.label, String(g.count)]));
+      break;
+    case "staff_performance":
+      csv = toCsv(
+        ["Staff", "Open leads", "Leads in range", "Booked in range", "Conversion %", "Avg response (hours)"],
+        report.staffPerformance.map((s) => [
+          s.name,
+          String(s.openLeads),
+          String(s.totalLeadsInRange),
+          String(s.bookedInRange),
+          String(s.conversionRate),
+          s.avgResponseTimeHours !== null ? String(s.avgResponseTimeHours) : "—",
+        ]),
+      );
       break;
     case "by_location":
       csv = toCsv(["Label", "Count"], report.byLocation.map((g) => [g.label, String(g.count)]));

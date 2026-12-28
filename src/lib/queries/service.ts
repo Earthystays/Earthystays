@@ -187,11 +187,23 @@ export async function assignLead(id: string, staffId: string | null): Promise<vo
     const lead = await tx.query.leads.findFirst({ where: eq(schema.leads.id, id) });
     if (!lead) throw new QueryError("LEAD_NOT_FOUND", `Lead ${id} not found`);
     const now = new Date();
+
+    // Resolve both names before the row's prior assignedStaffId is
+    // overwritten, so the timeline entry reads as a real reassignment
+    // ("Priya Sharma → Arjun Mehta") instead of the bare, undetailed
+    // "assigned" event it used to be — reuses the existing nullable `note`
+    // column, no schema change.
+    const ids = [lead.assignedStaffId, staffId].filter((v): v is string => v !== null);
+    const staffRows = ids.length > 0 ? await tx.query.staff.findMany({ where: inArray(schema.staff.id, ids) }) : [];
+    const nameById = new Map(staffRows.map((s) => [s.id, s.name]));
+    const label = (sid: string | null) => (sid ? (nameById.get(sid) ?? "Unknown staff") : "Unassigned");
+    const note = `${label(lead.assignedStaffId)} → ${label(staffId)}`;
+
     await tx
       .update(schema.leads)
       .set({ assignedStaffId: staffId, lastActivityAt: now, updatedAt: now })
       .where(eq(schema.leads.id, id));
-    await tx.insert(schema.leadActivities).values({ leadId: id, type: "assigned" });
+    await tx.insert(schema.leadActivities).values({ leadId: id, type: "assigned", note });
   });
 }
 

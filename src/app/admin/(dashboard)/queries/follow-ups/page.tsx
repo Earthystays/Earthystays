@@ -15,11 +15,19 @@ const SECTIONS: { bucket: FollowUpBucket; title: string; empty: string }[] = [
   { bucket: "completed", title: "Completed", empty: "Nothing completed yet." },
 ];
 
-export default async function FollowUpsPage() {
-  const [followUps, leads, staffList] = await Promise.all([listFollowUps(), listLeads(), listStaff()]);
+type SearchParams = Promise<{ staff?: string }>;
+
+export default async function FollowUpsPage({ searchParams }: { searchParams: SearchParams }) {
+  const sp = await searchParams;
+  const staffFilter = sp.staff;
+
+  const [allFollowUps, leads, staffList] = await Promise.all([listFollowUps(), listLeads(), listStaff()]);
   const leadById = new Map(leads.map((l) => [l.id, l]));
   const staffById = new Map(staffList.map((s) => [s.id, s]));
+  const activeStaff = staffList.filter((s) => s.isActive);
   const today = todayIST();
+
+  const followUps = staffFilter ? allFollowUps.filter((f) => f.assignedStaffId === staffFilter) : allFollowUps;
 
   const grouped: Record<FollowUpBucket, typeof followUps> = {
     overdue: [],
@@ -31,12 +39,42 @@ export default async function FollowUpsPage() {
     grouped[bucketFollowUp(f.dueAt, f.isCompleted, today)].push(f);
   }
 
+  function staffHref(staffId?: string) {
+    const qs = staffId ? `?staff=${staffId}` : "";
+    return `/admin/queries/follow-ups${qs}`;
+  }
+
   return (
     <div>
       <header>
         <h1 className="admin-page-title">Follow-ups</h1>
         <p className="admin-subtitle mt-3">Which guests need attention, across every query.</p>
       </header>
+
+      {activeStaff.length > 0 && (
+        <div className="mt-5 flex flex-wrap items-center gap-1.5">
+          <span className="mr-1 text-[10px] font-medium uppercase tracking-[0.14em] text-[#A79E8E]">Staff</span>
+          <Link
+            href={staffHref()}
+            className={`rounded-full px-2.5 py-1 text-[11px] transition-colors ${
+              !staffFilter ? "bg-[hsl(38_30%_90%)] font-medium text-[#3A342A]" : "text-[#8A8072] hover:bg-[hsl(38_30%_95%)]"
+            }`}
+          >
+            All
+          </Link>
+          {activeStaff.map((s) => (
+            <Link
+              key={s.id}
+              href={staffHref(s.id)}
+              className={`rounded-full px-2.5 py-1 text-[11px] transition-colors ${
+                staffFilter === s.id ? "bg-[hsl(38_30%_90%)] font-medium text-[#3A342A]" : "text-[#8A8072] hover:bg-[hsl(38_30%_95%)]"
+              }`}
+            >
+              {s.name}
+            </Link>
+          ))}
+        </div>
+      )}
 
       <div className="mt-6 grid gap-5 lg:grid-cols-2">
         {SECTIONS.map(({ bucket, title, empty }) => (

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ListPlus, Inbox, Search } from "lucide-react";
-import { listLeads, listStaff, listCommunicationAccounts } from "@/lib/queries/service";
+import { listLeads, listStaff, listCommunicationAccounts, listFollowUps } from "@/lib/queries/service";
+import { todayIST } from "@/lib/booking/dashboard";
 import { LeadStatusControl } from "./status-control";
 import { LeadAssignControl } from "./assign-control";
 import {
@@ -17,6 +18,23 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Queries · Admin" };
 
 const DATE_SHORT = new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short" });
+
+/** Same visual language as the dedicated Follow-ups page's bucket colors —
+ *  overdue reads as urgent, today as a heads-up, upcoming as routine. */
+function followUpTone(dueAt: string, today: string): string {
+  if (dueAt < today) return "text-[#B84A45]";
+  if (dueAt === today) return "text-[#B36B1E]";
+  return "text-[#8A8072]";
+}
+
+function NextFollowUp({ dueAt, today }: { dueAt?: string; today: string }) {
+  if (!dueAt) return null;
+  return (
+    <span className={`admin-numeric ${followUpTone(dueAt, today)}`}>
+      Follow up {DATE_SHORT.format(new Date(dueAt))}
+    </span>
+  );
+}
 
 function relativeTime(d: Date): string {
   const mins = Math.max(1, Math.round((Date.now() - d.getTime()) / 60000));
@@ -44,14 +62,25 @@ export default async function QueriesPage({ searchParams }: { searchParams: Sear
   const staffFilter = sp.staff;
   const q = sp.q?.trim().toLowerCase();
 
-  const [leads, staffList, accounts] = await Promise.all([
+  const [leads, staffList, accounts, followUps] = await Promise.all([
     listLeads(),
     listStaff(),
     listCommunicationAccounts(),
+    listFollowUps(),
   ]);
 
   const accountById = new Map(accounts.map((a) => [a.id, a]));
   const activeStaffOptions = staffList.filter((s) => s.isActive).map((s) => ({ id: s.id, name: s.name }));
+
+  // Soonest open (not-completed) follow-up per lead — lets staff see "what's
+  // next" right from the list instead of needing a trip to /follow-ups.
+  const today = todayIST();
+  const nextFollowUpByLead = new Map<string, string>();
+  for (const f of followUps) {
+    if (f.isCompleted) continue;
+    const existing = nextFollowUpByLead.get(f.leadId);
+    if (!existing || f.dueAt < existing) nextFollowUpByLead.set(f.leadId, f.dueAt);
+  }
 
   const countFor = (s: LeadStatus) => leads.filter((l) => l.status === s).length;
   const converted = countFor("BOOKED");
@@ -141,6 +170,23 @@ export default async function QueriesPage({ searchParams }: { searchParams: Sear
         ))}
       </div>
 
+      {/* Staff filter — the practical "my queries" substitute without a
+          per-staff login: each person just clicks their own name. */}
+      {activeStaffOptions.length > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+          <span className="mr-1 text-[10px] font-medium uppercase tracking-[0.14em] text-[#A79E8E]">Staff</span>
+          <SourceLink label="All" href={filterHref({ staff: undefined })} active={!staffFilter} />
+          {activeStaffOptions.map((s) => (
+            <SourceLink
+              key={s.id}
+              label={s.name}
+              href={filterHref({ staff: s.id })}
+              active={staffFilter === s.id}
+            />
+          ))}
+        </div>
+      )}
+
       {/* Table */}
       <section className="mt-5 min-w-0 overflow-hidden rounded-2xl border border-[hsl(38_18%_88%)] bg-white">
         {visible.length === 0 ? (
@@ -202,7 +248,10 @@ export default async function QueriesPage({ searchParams }: { searchParams: Sear
                         <LeadAssignControl leadId={l.id} staff={activeStaffOptions} initialStaffId={l.assignedStaffId} />
                         <LeadStatusControl id={l.id} initialStatus={l.status as LeadStatus} />
                       </div>
-                      <span className="shrink-0 text-[11px] text-[#8A8072]">{relativeTime(new Date(l.lastActivityAt))}</span>
+                      <div className="shrink-0 text-right text-[11px]">
+                        <NextFollowUp dueAt={nextFollowUpByLead.get(l.id)} today={today} />
+                        <span className="block text-[#8A8072]">{relativeTime(new Date(l.lastActivityAt))}</span>
+                      </div>
                     </div>
                   </li>
                 );
@@ -220,6 +269,7 @@ export default async function QueriesPage({ searchParams }: { searchParams: Sear
                   <th className="px-4 py-3">Requirements</th>
                   <th className="px-4 py-3">Assigned</th>
                   <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Follow-up</th>
                   <th className="px-4 py-3">Last activity</th>
                 </tr>
               </thead>
@@ -270,6 +320,9 @@ export default async function QueriesPage({ searchParams }: { searchParams: Sear
                       </td>
                       <td className="px-4 py-3">
                         <LeadStatusControl id={l.id} initialStatus={l.status as LeadStatus} />
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-[11px]">
+                        <NextFollowUp dueAt={nextFollowUpByLead.get(l.id)} today={today} />
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-[11px] text-[#8A8072]">
                         {relativeTime(new Date(l.lastActivityAt))}

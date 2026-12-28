@@ -584,6 +584,21 @@ function FollowUpsCard({
   const noteRef = useRef<HTMLInputElement>(null);
   const [staffId, setStaffId] = useState<string | undefined>(defaultStaffId ?? undefined);
 
+  // Same class of bug as LeadDetailView's `selected` (Phase 2A): this
+  // component is never remounted, so the useState initializer above only
+  // ever reflects the lead's assignedStaffId at first mount. If the lead
+  // gets reassigned afterward (same page, no reload), this dropdown kept
+  // silently defaulting to whoever the OLD assignee was. Re-synced during
+  // render, but only when staff hasn't manually picked something else —
+  // a follow-up can legitimately be routed to someone other than the
+  // lead's current owner, and a manual choice must never be clobbered.
+  const [prevDefaultStaffId, setPrevDefaultStaffId] = useState(defaultStaffId);
+  if (defaultStaffId !== prevDefaultStaffId) {
+    const wasFollowingDefault = staffId === (prevDefaultStaffId ?? undefined);
+    setPrevDefaultStaffId(defaultStaffId);
+    if (wasFollowingDefault) setStaffId(defaultStaffId ?? undefined);
+  }
+
   function add() {
     const dueAt = dateRef.current?.value;
     if (!dueAt) {

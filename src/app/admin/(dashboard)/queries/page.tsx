@@ -157,7 +157,60 @@ export default async function QueriesPage({ searchParams }: { searchParams: Sear
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+            {/* Mobile: stacked cards — the desktop table's min-w-[920px]
+                forced a horizontal scroll just to reach the guest name,
+                right next to the Assign/Status controls, which made rows
+                hard to tap reliably on a phone. Each card's name/details
+                block is its own full-width link; Assign/Status stay outside
+                it as separate controls below, so navigating never fights
+                with using them. */}
+            <ul className="divide-y divide-[hsl(38_18%_94%)] md:hidden">
+              {visible.map((l) => {
+                const account = l.communicationAccountId ? accountById.get(l.communicationAccountId) : undefined;
+                const nights =
+                  l.checkIn && l.checkOut
+                    ? Math.max(0, Math.round((new Date(l.checkOut).getTime() - new Date(l.checkIn).getTime()) / 86400000))
+                    : 0;
+                return (
+                  <li key={l.id}>
+                    <Link href={`/admin/queries/${l.id}`} className="block px-4 py-3 active:bg-[hsl(38_30%_97%)]">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate font-medium text-[#2A2A2A]">{l.guestName}</p>
+                          <p className="admin-numeric truncate text-[11px] text-[#8A8072]">
+                            {l.phone} <span className="text-[#C4BCAD]">·</span> {l.leadNumber}
+                          </p>
+                        </div>
+                        <span className="shrink-0 text-[11px] text-[#8A8072]">{CHANNEL_LABEL[l.channel as LeadChannel]}</span>
+                      </div>
+                      <p className="admin-numeric mt-1.5 text-[12px] text-[#4A4235]">
+                        {l.checkIn && l.checkOut
+                          ? `${DATE_SHORT.format(new Date(l.checkIn))} – ${DATE_SHORT.format(new Date(l.checkOut))}`
+                          : "Flexible"}
+                        {nights > 0 && <span className="text-[#8A8072]"> · {nights}n</span>}
+                        {account && <span className="text-[#8A8072]"> · {account.name}</span>}
+                      </p>
+                      <p className="truncate text-[11px] text-[#8A8072]">
+                        {[l.preferredLocation, l.propertyType, l.bedrooms ? `${l.bedrooms}BHK` : null, l.privatePoolRequired ? "Pool" : null]
+                          .filter(Boolean)
+                          .join(" · ") || "No requirements noted"}
+                      </p>
+                    </Link>
+                    <div className="flex items-center justify-between gap-2 px-4 pb-3">
+                      <div className="flex items-center gap-2">
+                        <LeadAssignControl leadId={l.id} staff={activeStaffOptions} initialStaffId={l.assignedStaffId} />
+                        <LeadStatusControl id={l.id} initialStatus={l.status as LeadStatus} />
+                      </div>
+                      <span className="shrink-0 text-[11px] text-[#8A8072]">{relativeTime(new Date(l.lastActivityAt))}</span>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+
+            {/* Desktop/tablet: the original dense table. */}
+            <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[920px] text-sm">
               <thead>
                 <tr className="whitespace-nowrap border-b border-[hsl(38_18%_92%)] text-left text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[#857B6C]">
@@ -226,7 +279,8 @@ export default async function QueriesPage({ searchParams }: { searchParams: Sear
                 })}
               </tbody>
             </table>
-          </div>
+            </div>
+          </>
         )}
       </section>
     </div>

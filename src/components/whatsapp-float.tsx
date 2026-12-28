@@ -3,7 +3,7 @@
 import { WhatsAppIcon } from "@/components/icons";
 import { trackWhatsAppClick } from "@/lib/track-whatsapp";
 
-const PHONE_E164 = "919657100004";
+const PHONE_E164 = "919657200004";
 const WHATSAPP_URL = `https://wa.me/${PHONE_E164}?text=${encodeURIComponent(
   "Hi Earthy Stays — I'd like to enquire about a villa.",
 )}`;

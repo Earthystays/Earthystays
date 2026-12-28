@@ -62,7 +62,7 @@ const TRUST_BAR_ITEMS = [
   "Concierge Support Throughout Your Stay",
 ] as const;
 
-const WHATSAPP_URL = "https://wa.me/919657100004";
+const WHATSAPP_URL = "https://wa.me/919657200004";
 
 export function WhyEarthyStays({ reviews }: { reviews: StoredReview[] }) {
   const featured = reviews.slice(0, 3);

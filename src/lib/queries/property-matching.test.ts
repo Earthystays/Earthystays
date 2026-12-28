@@ -293,4 +293,37 @@ describe("buildPropertySharingMessage", () => {
     expect(noteIdx).toBeGreaterThan(stayIdx);
     expect(optionsIdx).toBeGreaterThan(noteIdx);
   });
+
+  it("includes the uploaded PDF brochure link when one exists for the property", () => {
+    const msg = buildPropertySharingMessage(lead({ guestName: "Priya" }), [
+      {
+        slug: "casa-azul",
+        name: "Casa Azul",
+        bedrooms: 3,
+        maxGuests: 6,
+        hasPrivatePool: false,
+        listPricePerNight: 20000,
+        liveVerified: false,
+        propertyUrl: "/villas/casa-azul",
+        brochureUrl: "/uploads/1766-casa-azul-brochure.pdf",
+      },
+    ]);
+    expect(msg).toContain("Property brochure (PDF): https://earthystays.com/uploads/1766-casa-azul-brochure.pdf");
+  });
+
+  it("never invents a brochure link when none was uploaded", () => {
+    const msg = buildPropertySharingMessage(lead({ guestName: "Priya" }), [
+      {
+        slug: "casa-azul",
+        name: "Casa Azul",
+        bedrooms: 3,
+        maxGuests: 6,
+        hasPrivatePool: false,
+        listPricePerNight: 20000,
+        liveVerified: false,
+        propertyUrl: "/villas/casa-azul",
+      },
+    ]);
+    expect(msg).not.toContain("brochure");
+  });
 });

@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState, useTransition, type Dispatch, type SetStateAction } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { ArrowLeft, Copy, Paperclip, ExternalLink, Pencil } from "lucide-react";
+import { ArrowLeft, Copy, Paperclip, ExternalLink, FileText, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -780,15 +780,29 @@ function PropertyMatchingCard({
             <div className="min-w-0 flex-1">
               <div className="flex items-start justify-between gap-2">
                 <p className="truncate text-xs font-medium text-[#2A2A2A]">{m.name}</p>
-                <a
-                  href={m.propertyUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="shrink-0 text-[#8A8072] hover:text-[#4A4235]"
-                  aria-label={`Open ${m.name}`}
-                >
-                  <ExternalLink className="h-3.5 w-3.5" />
-                </a>
+                <span className="flex shrink-0 items-center gap-2">
+                  {m.brochureUrl && (
+                    <a
+                      href={m.brochureUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[#8A8072] hover:text-[#4A4235]"
+                      aria-label={`Open ${m.name}'s brochure PDF`}
+                      title="Brochure PDF available"
+                    >
+                      <FileText className="h-3.5 w-3.5" />
+                    </a>
+                  )}
+                  <a
+                    href={m.propertyUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[#8A8072] hover:text-[#4A4235]"
+                    aria-label={`Open ${m.name}`}
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                </span>
               </div>
               <p className="text-[11px] text-[#8A8072]">
                 {[m.city, m.state].filter(Boolean).join(", ")} · {m.bedrooms} BHK · up to {m.maxGuests} guests

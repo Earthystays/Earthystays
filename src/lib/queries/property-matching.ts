@@ -103,6 +103,11 @@ export type PropertyMatch = {
    *  the UI may say "available" rather than "not verified". */
   liveVerified: boolean;
   propertyUrl: string;
+  /** The uploaded PDF brochure's site-relative path (e.g. "/uploads/x.pdf"),
+   *  when one's been uploaded for this property — absent otherwise, never
+   *  guessed. This is what staff "usually share" with a guest, so it's
+   *  included in the guest-facing message alongside the property page link. */
+  brochureUrl?: string;
 };
 
 /** Attaches live availability/pricing (when found) onto candidate villas.
@@ -138,6 +143,7 @@ export function mergeAvailability(
       liveNote: live?.note ?? null,
       liveVerified: !!live && live.status !== "unknown",
       propertyUrl: propertyPath(v),
+      brochureUrl: v.brochure?.url,
     };
   });
 }
@@ -246,6 +252,7 @@ export function buildPropertySharingMessage(
     lines.push(`   ${p.bedrooms} BHK · up to ${p.maxGuests} guests${p.hasPrivatePool ? " · private pool" : ""}`);
     lines.push(`   ${buildPriceAndAvailabilityLine(p)}`);
     lines.push(`   View & check availability: https://earthystays.com${p.propertyUrl}`);
+    if (p.brochureUrl) lines.push(`   Property brochure (PDF): https://earthystays.com${p.brochureUrl}`);
     if (i < selected.length - 1) lines.push("");
   });
 

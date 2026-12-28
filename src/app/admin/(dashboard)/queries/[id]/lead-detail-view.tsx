@@ -14,6 +14,7 @@ import { LeadAssignControl, type StaffOption } from "../assign-control";
 import { CHANNEL_LABEL, type LeadChannel } from "../lead-meta";
 import { TIMELINE_ENTRY_TYPES, TIMELINE_ENTRY_LABEL, AI_DRAFT_STATUSES, PROPERTY_TYPES } from "@/lib/queries/validation";
 import type { PropertyMatch, AvailabilityCheckStatus } from "@/lib/queries/property-matching";
+import { buildPropertySharingMessage } from "@/lib/queries/property-sharing-message";
 import { buildPrompt, PROMPT_TEMPLATE_LABEL, type AiPromptTemplate } from "@/lib/queries/ai-prompt";
 import { renderReplyTemplate, QUICK_REPLY_CATEGORY_LABEL } from "@/lib/queries/quick-reply-render";
 import {
@@ -21,7 +22,6 @@ import {
   createFollowUpAction,
   completeFollowUpAction,
   rescheduleFollowUpAction,
-  previewShareMessageAction,
   shareSelectedPropertiesAction,
   createAiDraftAction,
   updateAiDraftStatusAction,
@@ -140,6 +140,12 @@ export function LeadDetailView({
 
   const selectedMatches = matches.filter((m) => selected.has(m.slug));
 
+  // Staff's own quote per property, keyed by slug — lifted up from the
+  // Matching Properties column so the Share-with-Guest column (which needs
+  // to read it to build the live message) and the property list (which
+  // needs to edit it) both see the same state.
+  const [priceOverrides, setPriceOverrides] = useState<Record<string, string>>({});
+
   return (
     <div>
       <Link
@@ -151,8 +157,12 @@ export function LeadDetailView({
       </Link>
 
       <header className="mt-3 flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="admin-page-title">{lead.guestName}</h1>
+        {/* min-w-0 lets the title wrap/shrink instead of forcing this
+            flex-wrap row (and everything below it) wider than the viewport
+            on narrow screens — a pre-existing gap exposed by long guest
+            names, unrelated to the rest of this redesign. */}
+        <div className="min-w-0">
+          <h1 className="admin-page-title break-words">{lead.guestName}</h1>
           <p className="admin-subtitle mt-1">
             {lead.leadNumber} <span className="text-[#C4BCAD]">·</span> {lead.phone}
           </p>
@@ -163,9 +173,48 @@ export function LeadDetailView({
         </div>
       </header>
 
-      <div className="mt-6 grid gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
-        <div className="grid gap-5">
-          <GuestDetailsCard lead={lead} accounts={accounts} />
+      {/* Primary workspace — the core open → understand → match → quote →
+          share loop, in that order left-to-right (and top-to-bottom once
+          this collapses to one column below lg). */}
+      <div className="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)_minmax(0,1fr)]">
+        <GuestDetailsCard lead={lead} accounts={accounts} />
+        <PropertyMatchingCard
+          leadId={lead.id}
+          lead={lead}
+          matches={matches}
+          availabilityCheck={availabilityCheck}
+          selected={selected}
+          setSelected={setSelected}
+          priceOverrides={priceOverrides}
+          setPriceOverrides={setPriceOverrides}
+        />
+        <ShareWithGuestCard
+          leadId={lead.id}
+          lead={lead}
+          matches={matches}
+          selected={selected}
+          setSelected={setSelected}
+          priceOverrides={priceOverrides}
+          setPriceOverrides={setPriceOverrides}
+          savedReplies={savedReplies}
+        />
+      </div>
+
+      {/* Secondary workspace — Follow-ups, Activity & Notes, AI Assistant.
+          Used less constantly than the primary loop above, so tucked behind
+          a tab switcher rather than always occupying scroll space. */}
+      <SecondaryWorkspaceTabs
+        followUps={
+          <FollowUpsCard
+            leadId={lead.id}
+            open={openFollowUps}
+            completed={completedFollowUps}
+            staff={staff}
+            staffById={staffById}
+            defaultStaffId={lead.assignedStaffId}
+          />
+        }
+        activity={
           <TimelineCard
             leadId={lead.id}
             timeline={timeline}
@@ -175,29 +224,57 @@ export function LeadDetailView({
             lead={lead}
             selectedMatches={selectedMatches}
           />
-        </div>
-        <div className="grid gap-5">
-          <FollowUpsCard
-            leadId={lead.id}
-            open={openFollowUps}
-            completed={completedFollowUps}
-            staff={staff}
-            staffById={staffById}
-            defaultStaffId={lead.assignedStaffId}
-          />
-          <PropertyMatchingCard
+        }
+        aiAssistant={
+          <AiAssistantCard
             leadId={lead.id}
             lead={lead}
-            matches={matches}
-            availabilityCheck={availabilityCheck}
-            selected={selected}
-            setSelected={setSelected}
-            savedReplies={savedReplies}
+            matches={selectedMatches.length > 0 ? selectedMatches : matches}
+            drafts={aiDrafts}
           />
-          <AiAssistantCard leadId={lead.id} lead={lead} matches={selectedMatches.length > 0 ? selectedMatches : matches} drafts={aiDrafts} />
-        </div>
+        }
+      />
+    </div>
+  );
+}
+
+function SecondaryWorkspaceTabs({
+  followUps,
+  activity,
+  aiAssistant,
+}: {
+  followUps: React.ReactNode;
+  activity: React.ReactNode;
+  aiAssistant: React.ReactNode;
+}) {
+  const [tab, setTab] = useState<"followups" | "activity" | "ai">("followups");
+  return (
+    <div className="mt-8">
+      <div className="flex flex-wrap gap-2">
+        <TabPill label="Follow-ups" active={tab === "followups"} onClick={() => setTab("followups")} />
+        <TabPill label="Activity & Notes" active={tab === "activity"} onClick={() => setTab("activity")} />
+        <TabPill label="AI Assistant" active={tab === "ai"} onClick={() => setTab("ai")} />
+      </div>
+      <div className="mt-4">
+        {tab === "followups" && followUps}
+        {tab === "activity" && activity}
+        {tab === "ai" && aiAssistant}
       </div>
     </div>
+  );
+}
+
+function TabPill({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`inline-flex items-center rounded-full px-3.5 py-2 text-xs transition-colors ${
+        active ? "bg-[#2A2A2A] text-white" : "border border-[hsl(38_18%_88%)] bg-white text-[#4A4235] hover:bg-[hsl(38_30%_93%)]"
+      }`}
+    >
+      {label}
+    </button>
   );
 }
 
@@ -302,9 +379,10 @@ function GuestDetailsCard({ lead, accounts }: { lead: LeadRow; accounts: Account
       </div>
 
       <dl className="mt-3 space-y-2">
-        <Row label="Phone" value={lead.phone} />
-        <Row label="Email" value={lead.email || "—"} />
-        <Row label="Source" value={`${CHANNEL_LABEL[lead.channel as LeadChannel]}${account ? ` · ${account.name}` : ""}`} />
+        <Row
+          label="Contact"
+          value={`${lead.email || "No email"} · ${CHANNEL_LABEL[lead.channel as LeadChannel]}${account ? ` · ${account.name}` : ""}`}
+        />
         <Row
           label="Stay"
           value={
@@ -721,13 +799,13 @@ function FollowUpsCard({
 }
 
 function PropertyMatchingCard({
-  leadId,
   lead,
   matches,
   availabilityCheck,
   selected,
   setSelected,
-  savedReplies,
+  priceOverrides,
+  setPriceOverrides,
 }: {
   leadId: string;
   lead: LeadRow;
@@ -735,18 +813,9 @@ function PropertyMatchingCard({
   availabilityCheck: AvailabilityCheckStatus;
   selected: Set<string>;
   setSelected: Dispatch<SetStateAction<Set<string>>>;
-  savedReplies: SavedReplyRow[];
+  priceOverrides: Record<string, string>;
+  setPriceOverrides: Dispatch<SetStateAction<Record<string, string>>>;
 }) {
-  const [pending, start] = useTransition();
-  const [quickReplyId, setQuickReplyId] = useState<string | undefined>(undefined);
-  const [preview, setPreview] = useState<string | null>(null);
-  // Staff's own quote per property, keyed by slug — e.g. a negotiated or
-  // marked-up rate, deliberately different from the website's list price or
-  // the live Airbnb price. Kept as strings (raw input values) and parsed
-  // only when building the message, same pattern as GuestDetailsCard's
-  // numeric fields.
-  const [priceOverrides, setPriceOverrides] = useState<Record<string, string>>({});
-
   function toggle(slug: string) {
     setSelected((prev) => {
       const next = new Set(prev);
@@ -755,122 +824,6 @@ function PropertyMatchingCard({
       else toast.error("You can share at most 7 properties at once");
       return next;
     });
-  }
-
-  function parsedPriceOverrides(): Record<string, number> {
-    const out: Record<string, number> = {};
-    for (const [slug, raw] of Object.entries(priceOverrides)) {
-      if (selected.has(slug) && raw.trim()) {
-        const n = Number(raw);
-        if (Number.isFinite(n) && n >= 0) out[slug] = n;
-      }
-    }
-    return out;
-  }
-
-  function openPreview() {
-    const quickReply = savedReplies.find((r) => r.id === quickReplyId);
-    const firstMatch = matches.find((m) => selected.has(m.slug));
-    const customNote = quickReply ? renderQuickReplyBody(quickReply, lead, firstMatch) : undefined;
-    const priceOverridesInput = parsedPriceOverrides();
-    start(async () => {
-      const res = await previewShareMessageAction({ leadId, slugs: [...selected], customNote, priceOverrides: priceOverridesInput });
-      if (!res.ok) {
-        toast.error(res.error ?? "Could not build the message");
-        return;
-      }
-      if (!res.message) {
-        toast.error("Could not build the message");
-        return;
-      }
-      setPreview(res.message);
-    });
-  }
-
-  /** Logs the (possibly staff-edited) preview as sent, then resets the
-   *  card's selection state — the one step both "Copy & log" and "Open in
-   *  WhatsApp" share, since the only thing that differs between them is
-   *  how the text actually reaches the guest. */
-  function logShareAndReset(onLogged: (message: string) => void, channel?: "whatsapp") {
-    if (!preview) return;
-    const message = preview;
-    start(async () => {
-      const res = await shareSelectedPropertiesAction({ leadId, slugs: [...selected], message, channel });
-      if (!res.ok) {
-        toast.error(res.error ?? "Could not share");
-        return;
-      }
-      onLogged(message);
-      setSelected(new Set());
-      setQuickReplyId(undefined);
-      setPriceOverrides({});
-      setPreview(null);
-    });
-  }
-
-  function confirmShare() {
-    logShareAndReset((message) => {
-      navigator.clipboard.writeText(message).then(
-        () => toast.success("Copied — paste it to the guest."),
-        () => toast.success("Logged to the conversation — copy it from the timeline above to send manually"),
-      );
-    });
-  }
-
-  /** Opens WhatsApp with the guest's chat already showing this exact text in
-   *  the compose box — staff still has to tap Send themselves inside
-   *  WhatsApp (never sent via any API), but there's no more copy/switch-
-   *  app/paste. Falls back to the clipboard-copy flow when the lead has no
-   *  usable phone number rather than silently doing nothing. */
-  function openInWhatsApp() {
-    const phone = lead.phoneNormalized || lead.phone.replace(/\D/g, "");
-    if (!phone) {
-      toast.error("No usable phone number on this lead — use Copy & log instead");
-      return;
-    }
-    logShareAndReset((message) => {
-      window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer");
-      toast.success("Opened in WhatsApp — tap Send there to deliver it.");
-    }, "whatsapp");
-  }
-
-  if (preview !== null) {
-    return (
-      <section className="rounded-2xl border border-[hsl(38_18%_88%)] bg-white p-5">
-        <h2 className="font-display text-base">Review before sharing</h2>
-        <p className="mt-1 text-[11px] text-[#8A8072]">
-          Edit anything below — what you send is exactly what gets logged to the conversation.
-        </p>
-        <Textarea
-          value={preview}
-          onChange={(e) => setPreview(e.target.value)}
-          rows={10}
-          className="mt-3 bg-[hsl(38_30%_97%)] text-xs"
-        />
-        <div className="mt-3 grid gap-2">
-          <Button
-            type="button"
-            size="sm"
-            className="bg-[#25D366] text-white hover:bg-[#1DA851]"
-            onClick={openInWhatsApp}
-            disabled={pending || !preview.trim()}
-          >
-            {pending ? "Opening…" : "Open in WhatsApp"}
-          </Button>
-          <div className="flex gap-2">
-            <Button type="button" size="sm" variant="outline" className="flex-1" onClick={() => setPreview(null)} disabled={pending}>
-              Back
-            </Button>
-            <Button type="button" size="sm" variant="outline" className="flex-1" onClick={confirmShare} disabled={pending || !preview.trim()}>
-              {pending ? "Sharing…" : "Copy & log instead"}
-            </Button>
-          </div>
-          <p className="text-center text-[10px] text-[#8A8072]">
-            Either way, you still tap Send yourself — nothing here is sent automatically.
-          </p>
-        </div>
-      </section>
-    );
   }
 
   return (
@@ -909,6 +862,10 @@ function PropertyMatchingCard({
               onChange={() => toggle(m.slug)}
               className="mt-1 h-4 w-4 shrink-0 rounded border-border"
             />
+            {m.imageUrl && (
+              // eslint-disable-next-line @next/next/no-img-element -- small thumbnail inside a dense list row, not worth next/image's overhead here
+              <img src={m.imageUrl} alt="" className="mt-0.5 h-12 w-12 shrink-0 rounded-md object-cover" />
+            )}
             <div className="min-w-0 flex-1">
               <div className="flex items-start justify-between gap-2">
                 <p className="truncate text-xs font-medium text-[#2A2A2A]">{m.name}</p>
@@ -963,12 +920,126 @@ function PropertyMatchingCard({
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
 
-      {matches.length > 0 && (
-        <div className="mt-3 grid gap-2">
+function ShareWithGuestCard({
+  leadId,
+  lead,
+  matches,
+  selected,
+  setSelected,
+  priceOverrides,
+  setPriceOverrides,
+  savedReplies,
+}: {
+  leadId: string;
+  lead: LeadRow;
+  matches: PropertyMatch[];
+  selected: Set<string>;
+  setSelected: Dispatch<SetStateAction<Set<string>>>;
+  priceOverrides: Record<string, string>;
+  setPriceOverrides: Dispatch<SetStateAction<Record<string, string>>>;
+  savedReplies: SavedReplyRow[];
+}) {
+  const [pending, start] = useTransition();
+  const [quickReplyId, setQuickReplyId] = useState<string | undefined>(undefined);
+
+  const selectedMatches = matches.filter((m) => selected.has(m.slug));
+  const quickReply = savedReplies.find((r) => r.id === quickReplyId);
+  const customNote = quickReply ? renderQuickReplyBody(quickReply, lead, selectedMatches[0]) : undefined;
+
+  const overridesForMessage: Record<string, number> = {};
+  for (const [slug, raw] of Object.entries(priceOverrides)) {
+    if (selected.has(slug) && raw.trim()) {
+      const n = Number(raw);
+      if (Number.isFinite(n) && n >= 0) overridesForMessage[slug] = n;
+    }
+  }
+  const computedMessage =
+    selectedMatches.length > 0
+      ? buildPropertySharingMessage(lead, selectedMatches, { customNote, priceOverrides: overridesForMessage })
+      : "";
+
+  // Live-updates as selection/overrides/opening-note change — but once
+  // staff types into the textarea below, stop overwriting it (same
+  // philosophy already applied server-side at shareSelectedPropertiesAction:
+  // an edited message is logged verbatim, never silently regenerated out
+  // from under a staff edit). Adjusted during render, same documented
+  // pattern already used elsewhere on this page (e.g. LeadDetailView's
+  // `selected` pruning), rather than an effect.
+  const [prevComputed, setPrevComputed] = useState(computedMessage);
+  const [messageText, setMessageText] = useState(computedMessage);
+  const [dirty, setDirty] = useState(false);
+  if (computedMessage !== prevComputed) {
+    setPrevComputed(computedMessage);
+    if (!dirty) setMessageText(computedMessage);
+  }
+
+  function resetToComputed() {
+    setMessageText(computedMessage);
+    setDirty(false);
+  }
+
+  /** Logs the (possibly staff-edited) message as sent, then resets the
+   *  shared selection state — the one step both "Copy Message" and "Open in
+   *  WhatsApp" share, since the only thing that differs between them is how
+   *  the text actually reaches the guest. */
+  function logShareAndReset(onLogged: (message: string) => void, channel?: "whatsapp") {
+    if (!messageText.trim() || selected.size === 0) return;
+    const message = messageText;
+    start(async () => {
+      const res = await shareSelectedPropertiesAction({ leadId, slugs: [...selected], message, channel });
+      if (!res.ok) {
+        toast.error(res.error ?? "Could not share");
+        return;
+      }
+      onLogged(message);
+      setSelected(new Set());
+      setPriceOverrides({});
+      setQuickReplyId(undefined);
+      setDirty(false);
+    });
+  }
+
+  function copyMessage() {
+    logShareAndReset((message) => {
+      navigator.clipboard.writeText(message).then(
+        () => toast.success("Copied — paste it to the guest."),
+        () => toast.success("Logged to the conversation — copy it from Activity & Notes to send manually"),
+      );
+    });
+  }
+
+  /** Opens WhatsApp with the guest's chat already showing this exact text in
+   *  the compose box — staff still has to tap Send themselves inside
+   *  WhatsApp (never sent via any API), but there's no more copy/switch-
+   *  app/paste. Falls back to the clipboard-copy flow when the lead has no
+   *  usable phone number rather than silently doing nothing. */
+  function openInWhatsApp() {
+    const phone = lead.phoneNormalized || lead.phone.replace(/\D/g, "");
+    if (!phone) {
+      toast.error("No usable phone number on this lead — use Copy Message instead");
+      return;
+    }
+    logShareAndReset((message) => {
+      window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer");
+      toast.success("Opened in WhatsApp — tap Send there to deliver it.");
+    }, "whatsapp");
+  }
+
+  return (
+    <section className="rounded-2xl border border-[hsl(38_18%_88%)] bg-white p-5">
+      <h2 className="font-display text-base">Share with Guest</h2>
+
+      {selectedMatches.length === 0 ? (
+        <p className="mt-3 text-xs text-[#8A8072]">Select properties from the middle column to build a message.</p>
+      ) : (
+        <>
           {savedReplies.length > 0 && (
             <Select value={quickReplyId} onValueChange={(v) => setQuickReplyId(v ?? undefined)}>
-              <SelectTrigger className="h-8 text-xs">
+              <SelectTrigger className="mt-3 h-8 text-xs">
                 <SelectValue placeholder="Opening note from Quick Replies (optional)">
                   {(v: string | null) => {
                     const r = v ? savedReplies.find((r) => r.id === v) : undefined;
@@ -985,10 +1056,43 @@ function PropertyMatchingCard({
               </SelectContent>
             </Select>
           )}
-          <Button type="button" size="sm" className="w-full" onClick={openPreview} disabled={pending || selected.size === 0}>
-            {pending ? "Building…" : `Preview message (${selected.size})`}
-          </Button>
-        </div>
+
+          <div className="mt-3 flex items-center justify-between">
+            <span className="text-[11px] font-medium text-[#4A4235]">Message Preview</span>
+            {dirty && (
+              <button type="button" onClick={resetToComputed} className="text-[11px] text-[#8A8072] underline hover:text-[#4A4235]">
+                Reset to computed message
+              </button>
+            )}
+          </div>
+          <Textarea
+            value={messageText}
+            onChange={(e) => {
+              setMessageText(e.target.value);
+              setDirty(true);
+            }}
+            rows={10}
+            className="mt-1.5 bg-[hsl(38_30%_97%)] text-xs"
+          />
+
+          <div className="sticky bottom-4 mt-3 grid gap-2 lg:static">
+            <Button
+              type="button"
+              size="sm"
+              className="bg-[#25D366] text-white shadow-lg hover:bg-[#1DA851] lg:shadow-none"
+              onClick={openInWhatsApp}
+              disabled={pending || !messageText.trim()}
+            >
+              {pending ? "Opening…" : "Open in WhatsApp"}
+            </Button>
+            <Button type="button" size="sm" variant="outline" onClick={copyMessage} disabled={pending || !messageText.trim()}>
+              {pending ? "Sharing…" : "Copy Message"}
+            </Button>
+          </div>
+          <p className="mt-2 text-center text-[10px] text-[#8A8072]">
+            Either way, you still tap Send yourself — nothing here is sent automatically.
+          </p>
+        </>
       )}
     </section>
   );

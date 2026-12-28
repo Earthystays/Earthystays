@@ -272,9 +272,15 @@ export default async function AdminLayout({ children }: { children: ReactNode })
         </aside>
 
         {/* MAIN */}
-        <div className="flex flex-1 flex-col">
+        {/* min-w-0: without it, a flex child's content (e.g. a long guest
+            name at the page-title's clamp()'d min font size) can force this
+            column wider than the viewport on narrow screens, pushing the
+            whole shell into horizontal overflow instead of letting the
+            title wrap. Pure flex-shrink fix — no visual change when content
+            already fits. */}
+        <div className="flex min-w-0 flex-1 flex-col">
           <TopBar />
-          <main className="flex-1 px-6 py-8 lg:px-10 print:p-0">{children}</main>
+          <main className="min-w-0 flex-1 px-6 py-8 lg:px-10 print:p-0">{children}</main>
         </div>
       </div>
     </div>

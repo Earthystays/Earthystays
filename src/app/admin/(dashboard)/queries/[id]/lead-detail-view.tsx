@@ -13,7 +13,7 @@ import { LeadStatusControl } from "../status-control";
 import { LeadAssignControl, type StaffOption } from "../assign-control";
 import { CHANNEL_LABEL, type LeadChannel } from "../lead-meta";
 import { TIMELINE_ENTRY_TYPES, TIMELINE_ENTRY_LABEL, AI_DRAFT_STATUSES, PROPERTY_TYPES } from "@/lib/queries/validation";
-import type { PropertyMatch } from "@/lib/queries/property-matching";
+import type { PropertyMatch, AvailabilityCheckStatus } from "@/lib/queries/property-matching";
 import { buildPrompt, PROMPT_TEMPLATE_LABEL, type AiPromptTemplate } from "@/lib/queries/ai-prompt";
 import { renderReplyTemplate, QUICK_REPLY_CATEGORY_LABEL } from "@/lib/queries/quick-reply-render";
 import {
@@ -91,6 +91,7 @@ export function LeadDetailView({
   staff,
   accounts,
   matches,
+  availabilityCheck,
   aiDrafts,
   savedReplies,
 }: {
@@ -100,6 +101,7 @@ export function LeadDetailView({
   staff: StaffOption[];
   accounts: AccountOption[];
   matches: PropertyMatch[];
+  availabilityCheck: AvailabilityCheckStatus;
   aiDrafts: AiDraftRow[];
   savedReplies: SavedReplyRow[];
 }) {
@@ -187,6 +189,7 @@ export function LeadDetailView({
             leadId={lead.id}
             lead={lead}
             matches={matches}
+            availabilityCheck={availabilityCheck}
             selected={selected}
             setSelected={setSelected}
             savedReplies={savedReplies}
@@ -721,6 +724,7 @@ function PropertyMatchingCard({
   leadId,
   lead,
   matches,
+  availabilityCheck,
   selected,
   setSelected,
   savedReplies,
@@ -728,6 +732,7 @@ function PropertyMatchingCard({
   leadId: string;
   lead: LeadRow;
   matches: PropertyMatch[];
+  availabilityCheck: AvailabilityCheckStatus;
   selected: Set<string>;
   setSelected: Dispatch<SetStateAction<Set<string>>>;
   savedReplies: SavedReplyRow[];
@@ -886,6 +891,12 @@ function PropertyMatchingCard({
         >
           No stay dates set, so every price below is unverified list price. <span className="font-medium underline">Add dates ↑</span> to see live, confirmed pricing before you share.
         </button>
+      )}
+
+      {matches.length > 0 && (availabilityCheck === "not_configured" || availabilityCheck === "error") && (
+        <p className="mt-3 rounded-lg border border-[#E3B0AC] bg-[#F9E3E1] px-3 py-2 text-left text-[11px] text-[#8A3C37]">
+          Live pricing couldn&apos;t be verified right now — every price below is list price only. Don&apos;t rely on availability until this clears.
+        </p>
       )}
 
       <ul className="mt-3 space-y-2">

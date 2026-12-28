@@ -148,17 +148,34 @@ export function mergeAvailability(
   });
 }
 
-/** The orchestrator: candidate villas filtered from the lead's stated
+/** Which of four situations produced this match list — "not_configured" and
+ *  "error" previously collapsed into the exact same silent fallback as
+ *  "no_dates", with nothing telling staff that live-price verification
+ *  itself was broken rather than simply not applicable yet. Surfaced so the
+ *  UI can show a distinct warning for the two cases that mean "something's
+ *  actually wrong," separate from the routine "add dates" nudge. */
+export type AvailabilityCheckStatus = "no_dates" | "not_configured" | "error" | "ok";
+
+export type MatchingPropertiesResult = {
+  matches: PropertyMatch[];
+  availabilityCheck: AvailabilityCheckStatus;
+};
+
+/** The real orchestrator: candidate villas filtered from the lead's stated
  *  requirements, with live availability merged in when dates are known and
  *  the Availability Desk is configured. Never throws on a missing/failed
  *  Availability Desk call — falls back to unverified list-price candidates,
- *  exactly like /admin/availability already does. */
-export async function findMatchingProperties(lead: LeadRow): Promise<PropertyMatch[]> {
+ *  exactly like /admin/availability already does — but now reports which of
+ *  the four situations actually applied, instead of discarding that. */
+export async function findMatchingPropertiesWithStatus(lead: LeadRow): Promise<MatchingPropertiesResult> {
   const criteria = leadToMatchCriteria(lead);
   const candidates = filterCandidateVillas(getVillas(), criteria);
 
-  if (!lead.checkIn || !lead.checkOut || !isAvailabilityDeskConfigured()) {
-    return mergeAvailability(candidates, null, null);
+  if (!lead.checkIn || !lead.checkOut) {
+    return { matches: mergeAvailability(candidates, null, null), availabilityCheck: "no_dates" };
+  }
+  if (!isAvailabilityDeskConfigured()) {
+    return { matches: mergeAvailability(candidates, null, null), availabilityCheck: "not_configured" };
   }
 
   const result = await searchAvailability({
@@ -168,11 +185,19 @@ export async function findMatchingProperties(lead: LeadRow): Promise<PropertyMat
     children: lead.childrenCount ?? 0,
   });
   if ("error" in result) {
-    return mergeAvailability(candidates, null, null);
+    return { matches: mergeAvailability(candidates, null, null), availabilityCheck: "error" };
   }
 
   const matcher = await buildSiteListingMatcher();
-  return mergeAvailability(candidates, result.results, matcher);
+  return { matches: mergeAvailability(candidates, result.results, matcher), availabilityCheck: "ok" };
+}
+
+/** Thin wrapper over findMatchingPropertiesWithStatus for the two callers
+ *  (the preview/share actions) that only ever needed the matches array —
+ *  kept so neither needs to change. */
+export async function findMatchingProperties(lead: LeadRow): Promise<PropertyMatch[]> {
+  const { matches } = await findMatchingPropertiesWithStatus(lead);
+  return matches;
 }
 
 const SHARE_DATE_FMT = new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric" });

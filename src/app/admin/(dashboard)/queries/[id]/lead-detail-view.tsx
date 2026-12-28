@@ -176,7 +176,10 @@ export function LeadDetailView({
       {/* Primary workspace — the core open → understand → match → quote →
           share loop, in that order left-to-right (and top-to-bottom once
           this collapses to one column below lg). */}
-      <div className="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)_minmax(0,1fr)]">
+      {/* One shared card, divided by a thin rule between columns rather than
+          three separate bordered boxes — reads as a single workspace instead
+          of three stacked apps (feedback after the first redesign pass). */}
+      <div className="mt-6 grid grid-cols-1 divide-y divide-[hsl(38_18%_90%)] rounded-2xl border border-[hsl(38_18%_88%)] bg-white lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)_minmax(0,1fr)] lg:divide-x lg:divide-y-0">
         <GuestDetailsCard lead={lead} accounts={accounts} />
         <PropertyMatchingCard
           leadId={lead.id}
@@ -363,7 +366,7 @@ function GuestDetailsCard({ lead, accounts }: { lead: LeadRow; accounts: Account
   }
 
   return (
-    <section id="guest-details-card" className="rounded-2xl border border-[hsl(38_18%_88%)] bg-white p-5">
+    <section id="guest-details-card" className="min-w-0 p-5">
       <div className="flex items-center justify-between">
         <h2 className="font-display text-base">Guest Details</h2>
         {!editing && (
@@ -826,8 +829,14 @@ function PropertyMatchingCard({
     });
   }
 
+  // Reveals the custom-price input only once asked for, per property — most
+  // shares never use it, so an empty box on every selected row was just
+  // clutter. A slug that already has a saved value stays expanded so an
+  // existing quote is never hidden.
+  const [expandedOverrides, setExpandedOverrides] = useState<Set<string>>(new Set());
+
   return (
-    <section className="rounded-2xl border border-[hsl(38_18%_88%)] bg-white p-5">
+    <section className="min-w-0 p-5">
       <h2 className="font-display text-base">Matching Properties</h2>
       <p className="mt-1 text-[11px] text-[#8A8072]">
         From the site&apos;s own listings. Prices marked &ldquo;not verified&rdquo; are list price only — never a live quote.
@@ -906,16 +915,26 @@ function PropertyMatchingCard({
                   <span className="text-[#B36B1E]">from ₹{Math.round(m.listPricePerNight).toLocaleString("en-IN")}/night · not verified</span>
                 )}
               </p>
-              {selected.has(m.slug) && (
-                <Input
-                  value={priceOverrides[m.slug] ?? ""}
-                  onChange={(e) => setPriceOverrides((prev) => ({ ...prev, [m.slug]: e.target.value }))}
-                  type="number"
-                  min={0}
-                  placeholder="Your quote for this guest (₹/night, optional)"
-                  className="mt-1.5 h-7 bg-white text-[11px]"
-                />
-              )}
+              {selected.has(m.slug) &&
+                (expandedOverrides.has(m.slug) || priceOverrides[m.slug] ? (
+                  <Input
+                    autoFocus={expandedOverrides.has(m.slug) && !priceOverrides[m.slug]}
+                    value={priceOverrides[m.slug] ?? ""}
+                    onChange={(e) => setPriceOverrides((prev) => ({ ...prev, [m.slug]: e.target.value }))}
+                    type="number"
+                    min={0}
+                    placeholder="Your quote for this guest (₹/night)"
+                    className="mt-1.5 h-7 bg-white text-[11px]"
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setExpandedOverrides((prev) => new Set(prev).add(m.slug))}
+                    className="mt-1 text-[11px] text-[#8A8072] underline hover:text-[#4A4235]"
+                  >
+                    + Add custom price
+                  </button>
+                ))}
             </div>
           </li>
         ))}
@@ -1029,14 +1048,31 @@ function ShareWithGuestCard({
     }, "whatsapp");
   }
 
+  // One-line summary ("3 properties · ₹18,000–65,000/night") so staff can
+  // confirm what's about to be sent without reading the full message below —
+  // a custom quote always wins over list/live price, same rule the message
+  // itself follows.
+  const effectivePrices = selectedMatches.map(
+    (m) => overridesForMessage[m.slug] ?? (m.liveVerified && m.liveNightlyPrice != null ? m.liveNightlyPrice : m.listPricePerNight),
+  );
+  const minPrice = effectivePrices.length > 0 ? Math.min(...effectivePrices) : 0;
+  const maxPrice = effectivePrices.length > 0 ? Math.max(...effectivePrices) : 0;
+  const priceRange =
+    minPrice === maxPrice
+      ? `₹${Math.round(minPrice).toLocaleString("en-IN")}/night`
+      : `₹${Math.round(minPrice).toLocaleString("en-IN")}–${Math.round(maxPrice).toLocaleString("en-IN")}/night`;
+
   return (
-    <section className="rounded-2xl border border-[hsl(38_18%_88%)] bg-white p-5">
+    <section className="min-w-0 p-5">
       <h2 className="font-display text-base">Share with Guest</h2>
 
       {selectedMatches.length === 0 ? (
         <p className="mt-3 text-xs text-[#8A8072]">Select properties from the middle column to build a message.</p>
       ) : (
         <>
+          <p className="mt-1 text-[11px] text-[#8A8072]">
+            {selectedMatches.length} {selectedMatches.length === 1 ? "property" : "properties"} · {priceRange}
+          </p>
           {savedReplies.length > 0 && (
             <Select value={quickReplyId} onValueChange={(v) => setQuickReplyId(v ?? undefined)}>
               <SelectTrigger className="mt-3 h-8 text-xs">
@@ -1071,7 +1107,7 @@ function ShareWithGuestCard({
               setMessageText(e.target.value);
               setDirty(true);
             }}
-            rows={10}
+            rows={6}
             className="mt-1.5 bg-[hsl(38_30%_97%)] text-xs"
           />
 

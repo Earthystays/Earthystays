@@ -209,4 +209,88 @@ describe("buildPropertySharingMessage", () => {
     expect(msg).toContain("confirming live availability");
     expect(msg).toContain("from ₹20,000");
   });
+
+  it("echoes the guest's own stay dates, nights and party size back to them", () => {
+    const msg = buildPropertySharingMessage(
+      lead({ guestName: "Priya", checkIn: "2027-01-15", checkOut: "2027-01-18", adultsCount: 3, childrenCount: 1 }),
+      [
+        {
+          slug: "casa-azul",
+          name: "Casa Azul",
+          bedrooms: 3,
+          maxGuests: 6,
+          hasPrivatePool: false,
+          listPricePerNight: 20000,
+          liveVerified: false,
+          propertyUrl: "/villas/casa-azul",
+        },
+      ],
+    );
+    expect(msg).toContain("15 Jan 2027");
+    expect(msg).toContain("18 Jan 2027");
+    expect(msg).toContain("3 nights");
+    expect(msg).toContain("4 guests");
+  });
+
+  it("shows the total price alongside the nightly rate when the Availability Desk returns one", () => {
+    const msg = buildPropertySharingMessage(lead({ guestName: "Priya" }), [
+      {
+        slug: "casa-azul",
+        name: "Casa Azul",
+        bedrooms: 3,
+        maxGuests: 6,
+        hasPrivatePool: false,
+        listPricePerNight: 20000,
+        liveStatus: "available",
+        liveNightlyPrice: 18500,
+        liveTotalPrice: 55500,
+        liveNote: null,
+        liveVerified: true,
+        propertyUrl: "/villas/casa-azul",
+      },
+    ]);
+    expect(msg).toContain("55,500 total");
+  });
+
+  it("says flexible dates when none are set, but still echoes the party size", () => {
+    const msg = buildPropertySharingMessage(lead({ guestName: "Priya", adultsCount: 2 }), [
+      {
+        slug: "casa-azul",
+        name: "Casa Azul",
+        bedrooms: 3,
+        maxGuests: 6,
+        hasPrivatePool: false,
+        listPricePerNight: 20000,
+        liveVerified: false,
+        propertyUrl: "/villas/casa-azul",
+      },
+    ]);
+    expect(msg).toContain("flexible dates");
+    expect(msg).toContain("2 guests");
+  });
+
+  it("inserts a custom opening note (e.g. a rendered Quick Reply) right after the stay summary", () => {
+    const msg = buildPropertySharingMessage(
+      lead({ guestName: "Priya", checkIn: "2027-01-15", checkOut: "2027-01-18" }),
+      [
+        {
+          slug: "casa-azul",
+          name: "Casa Azul",
+          bedrooms: 3,
+          maxGuests: 6,
+          hasPrivatePool: false,
+          listPricePerNight: 20000,
+          liveVerified: false,
+          propertyUrl: "/villas/casa-azul",
+        },
+      ],
+      { customNote: "Thanks so much for reaching out — happy to help you find the perfect stay!" },
+    );
+    const stayIdx = msg.indexOf("Your stay:");
+    const noteIdx = msg.indexOf("Thanks so much for reaching out");
+    const optionsIdx = msg.indexOf("Here is 1 option");
+    expect(stayIdx).toBeGreaterThan(-1);
+    expect(noteIdx).toBeGreaterThan(stayIdx);
+    expect(optionsIdx).toBeGreaterThan(noteIdx);
+  });
 });

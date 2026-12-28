@@ -21,6 +21,7 @@ import {
   createFollowUpAction,
   completeFollowUpAction,
   rescheduleFollowUpAction,
+  previewShareMessageAction,
   shareSelectedPropertiesAction,
   createAiDraftAction,
   updateAiDraftStatusAction,
@@ -49,6 +50,26 @@ const ENTRY_TONE: Record<string, string> = {
   price_shared: "bg-[#F5E3CC] text-[#B36B1E]",
   follow_up_logged: "bg-[#F9DAC8] text-[#D9855A]",
 };
+
+/** Shared by the conversation composer's "Insert quick reply" and the
+ *  property-sharing preview's "Opening note" — same placeholders, same
+ *  source of truth (first selected/matched property), one place to keep
+ *  them in sync. */
+function renderQuickReplyBody(reply: SavedReplyRow, lead: LeadRow, firstMatch?: PropertyMatch): string {
+  const price = firstMatch
+    ? firstMatch.liveVerified && firstMatch.liveNightlyPrice != null
+      ? `₹${Math.round(firstMatch.liveNightlyPrice).toLocaleString("en-IN")}/night`
+      : `from ₹${Math.round(firstMatch.listPricePerNight).toLocaleString("en-IN")}/night`
+    : undefined;
+  return renderReplyTemplate(reply.body, {
+    guestName: lead.guestName,
+    checkIn: lead.checkIn,
+    checkOut: lead.checkOut,
+    numberOfGuests: (lead.adultsCount ?? 0) + (lead.childrenCount ?? 0) || undefined,
+    propertyName: firstMatch?.name,
+    price,
+  });
+}
 
 function entryLabel(a: LeadActivityRow): string {
   switch (a.type) {
@@ -141,7 +162,14 @@ export function LeadDetailView({
             staffById={staffById}
             defaultStaffId={lead.assignedStaffId}
           />
-          <PropertyMatchingCard leadId={lead.id} matches={matches} selected={selected} setSelected={setSelected} />
+          <PropertyMatchingCard
+            leadId={lead.id}
+            lead={lead}
+            matches={matches}
+            selected={selected}
+            setSelected={setSelected}
+            savedReplies={savedReplies}
+          />
           <AiAssistantCard leadId={lead.id} lead={lead} matches={selectedMatches.length > 0 ? selectedMatches : matches} drafts={aiDrafts} />
         </div>
       </div>
@@ -169,6 +197,8 @@ function GuestDetailsCard({ lead, accounts }: { lead: LeadRow; accounts: Account
       ? Math.max(0, Math.round((new Date(lead.checkOut).getTime() - new Date(lead.checkIn).getTime()) / 86400000))
       : 0;
 
+  const [checkIn, setCheckIn] = useState(lead.checkIn ?? "");
+  const [checkOut, setCheckOut] = useState(lead.checkOut ?? "");
   const [location, setLocation] = useState(lead.preferredLocation ?? "");
   const [propertyType, setPropertyType] = useState<string | undefined>(lead.propertyType ?? undefined);
   const [budget, setBudget] = useState(lead.budgetPerNightPaise != null ? String(Math.round(lead.budgetPerNightPaise / 100)) : "");
@@ -179,6 +209,8 @@ function GuestDetailsCard({ lead, accounts }: { lead: LeadRow; accounts: Account
   const [children, setChildren] = useState(lead.childrenCount != null ? String(lead.childrenCount) : "");
 
   function cancel() {
+    setCheckIn(lead.checkIn ?? "");
+    setCheckOut(lead.checkOut ?? "");
     setLocation(lead.preferredLocation ?? "");
     setPropertyType(lead.propertyType ?? undefined);
     setBudget(lead.budgetPerNightPaise != null ? String(Math.round(lead.budgetPerNightPaise / 100)) : "");
@@ -191,9 +223,15 @@ function GuestDetailsCard({ lead, accounts }: { lead: LeadRow; accounts: Account
   }
 
   function save() {
+    if (checkIn && checkOut && checkOut <= checkIn) {
+      toast.error("Check-out must be after check-in");
+      return;
+    }
     start(async () => {
       const res = await updateLeadCriteriaAction({
         id: lead.id,
+        checkIn: checkIn || undefined,
+        checkOut: checkOut || undefined,
         preferredLocation: location || undefined,
         propertyType: propertyType || undefined,
         budgetPerNightRupees: budget ? Number(budget) : undefined,
@@ -268,7 +306,19 @@ function GuestDetailsCard({ lead, accounts }: { lead: LeadRow; accounts: Account
         </dl>
       ) : (
         <div className="mt-3 grid gap-2 rounded-lg border border-[hsl(38_18%_90%)] bg-[hsl(38_30%_97%)] p-3">
-          <p className="text-[11px] text-[#8A8072]">Editing these refreshes the matching-properties list once saved.</p>
+          <p className="text-[11px] text-[#8A8072]">
+            Editing these refreshes the matching-properties list once saved. Set stay dates to check live availability.
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="grid gap-1 text-[10px] text-[#8A8072]">
+              Check-in
+              <Input value={checkIn} onChange={(e) => setCheckIn(e.target.value)} type="date" className="h-8 bg-white text-xs" />
+            </label>
+            <label className="grid gap-1 text-[10px] text-[#8A8072]">
+              Check-out
+              <Input value={checkOut} onChange={(e) => setCheckOut(e.target.value)} type="date" className="h-8 bg-white text-xs" />
+            </label>
+          </div>
           <div className="grid grid-cols-2 gap-2">
             <Input value={adults} onChange={(e) => setAdults(e.target.value)} type="number" min={0} placeholder="Adults" className="h-8 bg-white text-xs" />
             <Input value={children} onChange={(e) => setChildren(e.target.value)} type="number" min={0} placeholder="Children" className="h-8 bg-white text-xs" />
@@ -341,21 +391,7 @@ function TimelineCard({
   function insertQuickReply(replyId: string) {
     const reply = savedReplies.find((r) => r.id === replyId);
     if (!reply || !bodyRef.current) return;
-    const first = selectedMatches[0];
-    const price = first
-      ? first.liveVerified && first.liveNightlyPrice != null
-        ? `₹${Math.round(first.liveNightlyPrice).toLocaleString("en-IN")}/night`
-        : `from ₹${Math.round(first.listPricePerNight).toLocaleString("en-IN")}/night`
-      : undefined;
-    const rendered = renderReplyTemplate(reply.body, {
-      guestName: lead.guestName,
-      checkIn: lead.checkIn,
-      checkOut: lead.checkOut,
-      numberOfGuests: (lead.adultsCount ?? 0) + (lead.childrenCount ?? 0) || undefined,
-      propertyName: first?.name,
-      price,
-    });
-    bodyRef.current.value = rendered;
+    bodyRef.current.value = renderQuickReplyBody(reply, lead, selectedMatches[0]);
   }
 
   function submit() {
@@ -636,16 +672,22 @@ function FollowUpsCard({
 
 function PropertyMatchingCard({
   leadId,
+  lead,
   matches,
   selected,
   setSelected,
+  savedReplies,
 }: {
   leadId: string;
+  lead: LeadRow;
   matches: PropertyMatch[];
   selected: Set<string>;
   setSelected: Dispatch<SetStateAction<Set<string>>>;
+  savedReplies: SavedReplyRow[];
 }) {
   const [pending, start] = useTransition();
+  const [quickReplyId, setQuickReplyId] = useState<string | undefined>(undefined);
+  const [preview, setPreview] = useState<string | null>(null);
 
   function toggle(slug: string) {
     setSelected((prev) => {
@@ -657,23 +699,65 @@ function PropertyMatchingCard({
     });
   }
 
-  function share() {
+  function openPreview() {
+    const quickReply = savedReplies.find((r) => r.id === quickReplyId);
+    const firstMatch = matches.find((m) => selected.has(m.slug));
+    const customNote = quickReply ? renderQuickReplyBody(quickReply, lead, firstMatch) : undefined;
     start(async () => {
-      const res = await shareSelectedPropertiesAction({ leadId, slugs: [...selected] });
+      const res = await previewShareMessageAction({ leadId, slugs: [...selected], customNote });
+      if (!res.ok) {
+        toast.error(res.error ?? "Could not build the message");
+        return;
+      }
+      if (!res.message) {
+        toast.error("Could not build the message");
+        return;
+      }
+      setPreview(res.message);
+    });
+  }
+
+  function confirmShare() {
+    if (!preview) return;
+    start(async () => {
+      const res = await shareSelectedPropertiesAction({ leadId, slugs: [...selected], message: preview });
       if (!res.ok) {
         toast.error(res.error ?? "Could not share");
         return;
       }
-      if (res.message) {
-        navigator.clipboard.writeText(res.message).then(
-          () => toast.success("Copied — paste it to the guest."),
-          () => toast.success("Logged to the conversation — copy it from the timeline above to send manually"),
-        );
-      } else {
-        toast.success("Logged to the conversation — copy it from the timeline above to send manually");
-      }
+      navigator.clipboard.writeText(preview).then(
+        () => toast.success("Copied — paste it to the guest."),
+        () => toast.success("Logged to the conversation — copy it from the timeline above to send manually"),
+      );
       setSelected(new Set());
+      setQuickReplyId(undefined);
+      setPreview(null);
     });
+  }
+
+  if (preview !== null) {
+    return (
+      <section className="rounded-2xl border border-[hsl(38_18%_88%)] bg-white p-5">
+        <h2 className="font-display text-base">Review before sharing</h2>
+        <p className="mt-1 text-[11px] text-[#8A8072]">
+          Edit anything below — what you send is exactly what gets logged to the conversation.
+        </p>
+        <Textarea
+          value={preview}
+          onChange={(e) => setPreview(e.target.value)}
+          rows={10}
+          className="mt-3 bg-[hsl(38_30%_97%)] text-xs"
+        />
+        <div className="mt-3 flex gap-2">
+          <Button type="button" size="sm" variant="outline" className="flex-1" onClick={() => setPreview(null)} disabled={pending}>
+            Back
+          </Button>
+          <Button type="button" size="sm" className="flex-1" onClick={confirmShare} disabled={pending || !preview.trim()}>
+            {pending ? "Sharing…" : "Copy & log"}
+          </Button>
+        </div>
+      </section>
+    );
   }
 
   return (
@@ -725,9 +809,30 @@ function PropertyMatchingCard({
       </ul>
 
       {matches.length > 0 && (
-        <Button type="button" size="sm" className="mt-3 w-full" onClick={share} disabled={pending || selected.size === 0}>
-          {pending ? "Sharing…" : `Share selected (${selected.size})`}
-        </Button>
+        <div className="mt-3 grid gap-2">
+          {savedReplies.length > 0 && (
+            <Select value={quickReplyId} onValueChange={(v) => setQuickReplyId(v ?? undefined)}>
+              <SelectTrigger className="h-8 text-xs">
+                <SelectValue placeholder="Opening note from Quick Replies (optional)">
+                  {(v: string | null) => {
+                    const r = v ? savedReplies.find((r) => r.id === v) : undefined;
+                    return r ? `${QUICK_REPLY_CATEGORY_LABEL[r.category]} — ${r.title}` : "Opening note from Quick Replies (optional)";
+                  }}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {savedReplies.map((r) => (
+                  <SelectItem key={r.id} value={r.id}>
+                    {QUICK_REPLY_CATEGORY_LABEL[r.category]} — {r.title}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          <Button type="button" size="sm" className="w-full" onClick={openPreview} disabled={pending || selected.size === 0}>
+            {pending ? "Building…" : `Preview message (${selected.size})`}
+          </Button>
+        </div>
       )}
     </section>
   );

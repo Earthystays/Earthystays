@@ -2,7 +2,13 @@
  * Add-Enquiry validation tests — Milestone 1. Pure, no database.
  */
 import { describe, expect, it } from "vitest";
-import { createLeadSchema, updateLeadStatusSchema, updateLeadCriteriaSchema } from "./validation";
+import {
+  createLeadSchema,
+  updateLeadStatusSchema,
+  updateLeadCriteriaSchema,
+  previewShareMessageSchema,
+  shareSelectedPropertiesSchema,
+} from "./validation";
 
 describe("createLeadSchema", () => {
   const base = { guestName: "Rahul Sharma", phone: "+91 98765 43210", channel: "whatsapp" as const };
@@ -99,6 +105,11 @@ describe("updateLeadCriteriaSchema", () => {
     expect(result.success).toBe(false);
   });
 
+  it("accepts stay dates so staff can set/correct them to check live availability", () => {
+    const result = updateLeadCriteriaSchema.safeParse({ id, checkIn: "2027-01-15", checkOut: "2027-01-18" });
+    expect(result.success).toBe(true);
+  });
+
   it("coerces numeric-looking string fields", () => {
     const result = updateLeadCriteriaSchema.safeParse({
       id,
@@ -114,5 +125,28 @@ describe("updateLeadCriteriaSchema", () => {
       expect(result.data.budgetPerNightRupees).toBe(30000);
       expect(result.data.privatePoolRequired).toBe(true);
     }
+  });
+});
+
+describe("previewShareMessageSchema / shareSelectedPropertiesSchema", () => {
+  const leadId = "123e4567-e89b-12d3-a456-426614174000";
+
+  it("accepts a preview request with an optional custom note", () => {
+    const result = previewShareMessageSchema.safeParse({ leadId, slugs: ["casa-azul"], customNote: "Hi there!" });
+    expect(result.success).toBe(true);
+  });
+
+  it("requires at least one slug", () => {
+    const result = previewShareMessageSchema.safeParse({ leadId, slugs: [] });
+    expect(result.success).toBe(false);
+  });
+
+  it("share schema accepts an already-rendered message to log verbatim", () => {
+    const result = shareSelectedPropertiesSchema.safeParse({
+      leadId,
+      slugs: ["casa-azul"],
+      message: "Hi Priya! Here's what I found…",
+    });
+    expect(result.success).toBe(true);
   });
 });

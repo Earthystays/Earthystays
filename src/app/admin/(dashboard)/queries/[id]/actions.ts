@@ -15,6 +15,7 @@ import {
   addTimelineEntrySchema,
   createFollowUpSchema,
   rescheduleFollowUpSchema,
+  previewShareMessageSchema,
   shareSelectedPropertiesSchema,
   createAiDraftSchema,
   updateAiDraftStatusSchema,
@@ -141,6 +142,29 @@ export async function updateLeadCriteriaAction(input: unknown): Promise<ActionRe
 
 /* ───────────────────────── Milestone 3 ───────────────────────── */
 
+/** Builds the exact message `shareSelectedPropertiesAction` would send,
+ *  WITHOUT writing anything — lets staff review/edit it first. Read-only,
+ *  so it doesn't need an audit-log entry. */
+export async function previewShareMessageAction(
+  input: unknown,
+): Promise<ActionResult & { message?: string }> {
+  await requireAdmin();
+  const parsed = previewShareMessageSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
+  }
+  const { leadId, slugs, customNote } = parsed.data;
+
+  const lead = await getLead(leadId);
+  if (!lead) return { ok: false, error: "Lead not found" };
+
+  const matches = await findMatchingProperties(lead);
+  const selected = matches.filter((m) => slugs.includes(m.slug));
+  if (selected.length === 0) return { ok: false, error: "Those properties are no longer available to share" };
+
+  return { ok: true, message: buildPropertySharingMessage(lead, selected, { customNote }) };
+}
+
 export async function shareSelectedPropertiesAction(
   input: unknown,
 ): Promise<ActionResult & { message?: string }> {
@@ -149,19 +173,22 @@ export async function shareSelectedPropertiesAction(
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
-  const { leadId, slugs } = parsed.data;
+  const { leadId, slugs, customNote, message: editedMessage } = parsed.data;
 
   const lead = await getLead(leadId);
   if (!lead) return { ok: false, error: "Lead not found" };
 
   // Recompute matches server-side rather than trusting client-supplied
   // property data — keeps the shared message's pricing/availability as
-  // fresh as possible at the moment of sharing.
+  // fresh as possible at the moment of sharing, and confirms the selection
+  // is still valid even when an already-previewed `message` is supplied.
   const matches = await findMatchingProperties(lead);
   const selected = matches.filter((m) => slugs.includes(m.slug));
   if (selected.length === 0) return { ok: false, error: "Those properties are no longer available to share" };
 
-  const message = buildPropertySharingMessage(lead, selected);
+  // An edited preview is logged verbatim — never silently regenerated out
+  // from under a staff edit.
+  const message = editedMessage ?? buildPropertySharingMessage(lead, selected, { customNote });
   await addLeadTimelineEntry(leadId, { type: "property_shared", body: message });
 
   await logAdminAction({

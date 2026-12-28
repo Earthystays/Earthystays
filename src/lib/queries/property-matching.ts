@@ -169,29 +169,87 @@ export async function findMatchingProperties(lead: LeadRow): Promise<PropertyMat
   return mergeAvailability(candidates, result.results, matcher);
 }
 
-/** Consolidated, guest-facing property-sharing message. Pure. Never invents
- *  a price: uses live pricing when verified, otherwise says so plainly. */
-export function buildPropertySharingMessage(lead: LeadRow, selected: PropertyMatch[]): string {
+const SHARE_DATE_FMT = new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+
+function formatMoney(rupees: number): string {
+  return `₹${Math.round(rupees).toLocaleString("en-IN")}`;
+}
+
+/** "15 Jan 2027 – 18 Jan 2027 (3 nights) · 4 guests" — echoes the guest's
+ *  own stated dates/party size back to them so the message is self-
+ *  contained (no need to scroll up their own conversation to recall what
+ *  they're being quoted for), and null when there's nothing to say. */
+function buildStaySummaryLine(lead: LeadRow): string | null {
+  const guests = (lead.adultsCount ?? 0) + (lead.childrenCount ?? 0);
+  const guestsPart = guests > 0 ? `${guests} guest${guests === 1 ? "" : "s"}` : null;
+
+  if (!lead.checkIn || !lead.checkOut) {
+    return guestsPart ? `Your stay: flexible dates · ${guestsPart}` : null;
+  }
+  const nights = Math.max(
+    0,
+    Math.round((new Date(lead.checkOut).getTime() - new Date(lead.checkIn).getTime()) / 86400000),
+  );
+  const dates = `${SHARE_DATE_FMT.format(new Date(lead.checkIn))} – ${SHARE_DATE_FMT.format(new Date(lead.checkOut))}`;
+  const nightsPart = `${nights} night${nights === 1 ? "" : "s"}`;
+  return `Your stay: ${dates} (${nightsPart})${guestsPart ? ` · ${guestsPart}` : ""}`;
+}
+
+/** Never invents a price or an availability status: uses live data when
+ *  verified, otherwise says plainly that it still needs checking. */
+function buildPriceAndAvailabilityLine(p: PropertyMatch): string {
+  if (!p.liveVerified) {
+    return `from ${formatMoney(p.listPricePerNight)}/night — confirming live availability for your dates`;
+  }
+  if (p.liveNightlyPrice == null) {
+    return "price pending — please check availability for your dates";
+  }
+  const total = p.liveTotalPrice != null ? ` (${formatMoney(p.liveTotalPrice)} total)` : "";
+  const status = p.liveStatus === "available" ? "available for your dates" : "please check availability for your dates";
+  return `${formatMoney(p.liveNightlyPrice)}/night${total} — ${status}`;
+}
+
+/** Consolidated, guest-facing property-sharing message — deliberately plain
+ *  text (WhatsApp/Instagram paste target), but laid out with consistent
+ *  indentation per field so it reads cleanly regardless of channel.
+ *  `customNote` is a staff-chosen Quick Reply (already rendered with its own
+ *  placeholders) dropped in right after the stay summary — an optional,
+ *  personalized opening before the structured property list. */
+export function buildPropertySharingMessage(
+  lead: LeadRow,
+  selected: PropertyMatch[],
+  opts?: { customNote?: string },
+): string {
   const lines: string[] = [];
   lines.push(`Hi ${lead.guestName}!`);
   lines.push("");
+
+  const stayLine = buildStaySummaryLine(lead);
+  if (stayLine) {
+    lines.push(stayLine);
+    lines.push("");
+  }
+
+  if (opts?.customNote) {
+    lines.push(opts.customNote);
+    lines.push("");
+  }
+
   lines.push(
     `Here ${selected.length === 1 ? "is" : "are"} ${selected.length} ${selected.length === 1 ? "option" : "options"} matching your requirements:`,
   );
   lines.push("");
-  for (const p of selected) {
+
+  selected.forEach((p, i) => {
     const place = [p.city, p.state].filter(Boolean).join(", ");
-    const priceLine = p.liveVerified
-      ? p.liveNightlyPrice != null
-        ? `₹${Math.round(p.liveNightlyPrice).toLocaleString("en-IN")}/night (${p.liveStatus === "available" ? "available" : "please check availability"} for your dates)`
-        : "please check pricing for your dates"
-      : `from ₹${Math.round(p.listPricePerNight).toLocaleString("en-IN")}/night (confirming live availability for your dates)`;
-    lines.push(`• ${p.name}${place ? ` — ${place}` : ""}`);
-    lines.push(`  ${p.bedrooms} BHK · up to ${p.maxGuests} guests${p.hasPrivatePool ? " · private pool" : ""}`);
-    lines.push(`  ${priceLine}`);
-    lines.push(`  https://earthystays.com${p.propertyUrl}`);
-    lines.push("");
-  }
+    lines.push(`${i + 1}. ${p.name}${place ? ` — ${place}` : ""}`);
+    lines.push(`   ${p.bedrooms} BHK · up to ${p.maxGuests} guests${p.hasPrivatePool ? " · private pool" : ""}`);
+    lines.push(`   ${buildPriceAndAvailabilityLine(p)}`);
+    lines.push(`   View & check availability: https://earthystays.com${p.propertyUrl}`);
+    if (i < selected.length - 1) lines.push("");
+  });
+
+  lines.push("");
   lines.push("Let me know which one you'd like, or if you'd like to see more options!");
   return lines.join("\n");
 }

@@ -93,6 +93,39 @@ export async function findLeadsByPhone(phone: string): Promise<LeadRow[]> {
   });
 }
 
+/** Reverse-lookup from a website Inquiry (the legacy `inquiries.json`/
+ *  StoredInquiry system) back to the lead `createLeadFromWebsiteInquiry`
+ *  (website-leads.ts) created from it — so the Inquiries admin can link
+ *  straight into the richer Queries CRM instead of staff working the same
+ *  guest twice. No FK: the only record of the link is the plain-text
+ *  `... — ref <inquiryId>.` suffix that function already stamps onto
+ *  `internalNotes` at creation time, so this is a read-only match against
+ *  an existing convention, not a new column. Returns at most one entry per
+ *  requested id — if a guest re-submitted and got deduped onto the same
+ *  lead more than once, only its original creating ref matches here (later
+ *  ones land as timeline notes instead, see website-leads.ts). */
+export async function findLeadRefsForWebsiteInquiries(
+  inquiryIds: string[],
+): Promise<Map<string, Pick<LeadRow, "id" | "leadNumber" | "status">>> {
+  const wanted = new Set(inquiryIds);
+  const map = new Map<string, Pick<LeadRow, "id" | "leadNumber" | "status">>();
+  if (wanted.size === 0) return map;
+
+  const db = getDb();
+  const rows = await db.query.leads.findMany({
+    where: sql`${schema.leads.internalNotes} LIKE ${"%ref %"}`,
+    columns: { id: true, leadNumber: true, status: true, internalNotes: true },
+  });
+  for (const row of rows) {
+    const match = row.internalNotes?.match(/ref (\S+)\.$/);
+    const inquiryId = match?.[1];
+    if (inquiryId && wanted.has(inquiryId)) {
+      map.set(inquiryId, { id: row.id, leadNumber: row.leadNumber, status: row.status });
+    }
+  }
+  return map;
+}
+
 export async function listLeads(): Promise<LeadRow[]> {
   const db = getDb();
   return db.query.leads.findMany({ orderBy: [desc(schema.leads.lastActivityAt)] });
@@ -170,6 +203,8 @@ export async function assignLead(id: string, staffId: string | null): Promise<vo
 export async function updateLeadCriteria(
   id: string,
   input: {
+    checkIn?: string;
+    checkOut?: string;
     preferredLocation?: string;
     propertyType?: (typeof schema.propertyType.enumValues)[number];
     budgetPerNightRupees?: number;
@@ -188,6 +223,8 @@ export async function updateLeadCriteria(
     await tx
       .update(schema.leads)
       .set({
+        checkIn: input.checkIn,
+        checkOut: input.checkOut,
         preferredLocation: input.preferredLocation,
         propertyType: input.propertyType,
         budgetPerNightPaise:

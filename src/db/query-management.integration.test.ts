@@ -24,6 +24,7 @@ import * as schema from "./schema";
 import { setContactConsent } from "../lib/queries/contacts";
 import { resolveSegment } from "../lib/queries/segments";
 import { createLeadFromWebsiteInquiry } from "../lib/queries/website-leads";
+import { findLeadRefsForWebsiteInquiries } from "../lib/queries/service";
 import type { StoredInquiry } from "../app/api/inquiries/route";
 
 const HAS_DB = !!process.env.DATABASE_URL;
@@ -104,5 +105,20 @@ describe.skipIf(!HAS_DB)("query & marketing management (integration)", () => {
     await createLeadFromWebsiteInquiry(testInquiry({ kind: "partner", phone: "9000000003" }));
     const leads = await db.query.leads.findMany({ where: eq(schema.leads.phoneNormalized, "919000000003") });
     expect(leads).toHaveLength(0);
+  });
+
+  it("finds the lead a website inquiry auto-created, for the Inquiries admin's \"Linked Query\" link", async () => {
+    const inquiry = testInquiry();
+    await createLeadFromWebsiteInquiry(inquiry);
+
+    const found = await findLeadRefsForWebsiteInquiries([inquiry.id, "some-unrelated-inquiry-id"]);
+    expect(found.has(inquiry.id)).toBe(true);
+    expect(found.get(inquiry.id)?.status).toBe("NEW");
+    expect(found.has("some-unrelated-inquiry-id")).toBe(false);
+  });
+
+  it("returns an empty map for an empty id list without querying the database", async () => {
+    const found = await findLeadRefsForWebsiteInquiries([]);
+    expect(found.size).toBe(0);
   });
 });

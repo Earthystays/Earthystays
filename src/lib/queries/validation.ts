@@ -41,6 +41,8 @@ export type CreateLeadInput = z.infer<typeof createLeadSchema>;
  *  Same field constraints as createLeadSchema's optional fields. */
 export const updateLeadCriteriaSchema = z.object({
   id: z.string().uuid(),
+  checkIn: z.string().optional(),
+  checkOut: z.string().optional(),
   preferredLocation: z.string().trim().optional(),
   propertyType: z.enum(PROPERTY_TYPES).optional(),
   budgetPerNightRupees: z.coerce.number().min(0).optional(),
@@ -117,9 +119,19 @@ export const rescheduleFollowUpSchema = z.object({
 });
 
 /** Milestone 3 — Property Matching & AI Assistance. */
-export const shareSelectedPropertiesSchema = z.object({
+export const previewShareMessageSchema = z.object({
   leadId: z.string().uuid(),
   slugs: z.array(z.string()).min(1, "Select at least one property").max(7, "Share at most 7 properties"),
+  /** Pre-rendered Quick Reply text staff chose to open the message with —
+   *  inserted as-is, right after the stay summary. */
+  customNote: z.string().trim().optional(),
+});
+
+export const shareSelectedPropertiesSchema = previewShareMessageSchema.extend({
+  /** The (possibly staff-edited) text from the preview step. When present,
+   *  this exact text is what gets logged/copied — never silently
+   *  regenerated out from under an edit staff already made. */
+  message: z.string().trim().min(1).optional(),
 });
 
 export const AI_PROMPT_TEMPLATES = [

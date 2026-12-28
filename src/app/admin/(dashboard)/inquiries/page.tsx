@@ -20,6 +20,9 @@ import { InquirySearch } from "./inquiry-search";
 import { SelectionProvider, RowCheckbox, SelectAllCheckbox, BulkActionBar } from "./bulk-select";
 import { getVillaBySlug } from "@/lib/data/villas";
 import { getExperienceBySlug } from "@/lib/data/experiences";
+import { findLeadRefsForWebsiteInquiries } from "@/lib/queries/service";
+import { STATUS_LABEL as LEAD_STATUS_LABEL } from "../queries/lead-meta";
+import type { LeadStatus } from "../queries/lead-meta";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Inquiries · Admin" };
@@ -240,11 +243,18 @@ export default async function AdminInquiriesPage({
   const all = await readJson<StoredInquiry[]>("inquiries.json", []);
   all.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
 
+  // Best-effort: these are website guest/callback/experience inquiries that
+  // already auto-created a Queries lead (see website-leads.ts) — surfaced
+  // in the detail panel so staff don't work the same guest twice. Partner
+  // inquiries and anything the mirror missed simply have no entry here.
+  const linkedLeads = await findLeadRefsForWebsiteInquiries(all.map((q) => q.id));
+
   const enriched = all.map((q) => ({
     q,
     normalized: normalizeStatus(q.status),
     source: deriveSource(q),
     lastFollowUp: q.updatedAt ?? q.createdAt,
+    linkedLead: linkedLeads.get(q.id),
   }));
 
   const visible = enriched
@@ -697,11 +707,12 @@ function DetailPanel({
     normalized: CanonicalStatus;
     source: Source;
     lastFollowUp: string;
+    linkedLead?: { id: string; leadNumber: string; status: string };
   };
   statusFilter?: CanonicalStatus;
   sourceFilter?: Source;
 }) {
-  const { q, normalized, source, lastFollowUp } = entry;
+  const { q, normalized, source, lastFollowUp, linkedLead } = entry;
   const villa = q.villa ? getVillaBySlug(q.villa) : undefined;
   const experience = q.experience ? getExperienceBySlug(q.experience) : undefined;
   const nights = nightsBetween(q.checkIn, q.checkOut);
@@ -833,6 +844,20 @@ function DetailPanel({
             />
           )}
           <DetailRow label="Source" value={SOURCE_LABEL[source]} />
+          {linkedLead && (
+            <DetailRow
+              label="Linked Query"
+              value={
+                <Link
+                  href={`/admin/queries/${linkedLead.id}`}
+                  className="inline-flex items-center gap-1 text-[#6B5091] hover:underline"
+                >
+                  {linkedLead.leadNumber} — {LEAD_STATUS_LABEL[linkedLead.status as LeadStatus] ?? linkedLead.status}
+                  <ChevronRight className="h-3 w-3" />
+                </Link>
+              }
+            />
+          )}
           <DetailRow label="Contact" value={q.email ?? q.phone} />
           <DetailRow
             label="Received"

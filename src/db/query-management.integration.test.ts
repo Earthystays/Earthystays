@@ -24,7 +24,7 @@ import * as schema from "./schema";
 import { setContactConsent } from "../lib/queries/contacts";
 import { resolveSegment } from "../lib/queries/segments";
 import { createLeadFromWebsiteInquiry } from "../lib/queries/website-leads";
-import { findLeadRefsForWebsiteInquiries } from "../lib/queries/service";
+import { findLeadRefsForWebsiteInquiries, createLead, addLeadTimelineEntry } from "../lib/queries/service";
 import type { StoredInquiry } from "../app/api/inquiries/route";
 
 const HAS_DB = !!process.env.DATABASE_URL;
@@ -120,5 +120,30 @@ describe.skipIf(!HAS_DB)("query & marketing management (integration)", () => {
   it("returns an empty map for an empty id list without querying the database", async () => {
     const found = await findLeadRefsForWebsiteInquiries([]);
     expect(found.size).toBe(0);
+  });
+
+  it("'property_shared' activity carries channel='whatsapp' only when set, for Open-in-WhatsApp vs Copy & log", async () => {
+    const db = getDb();
+    const lead = await createLead({
+      guestName: "IT Phase2A Guest",
+      phone: "9000000009",
+      channel: "website",
+    });
+    try {
+      await addLeadTimelineEntry(lead.id, { type: "property_shared", body: "Hi!", channel: "whatsapp" });
+      await addLeadTimelineEntry(lead.id, { type: "property_shared", body: "Hi!" });
+
+      const rows = await db.query.leadActivities.findMany({
+        where: eq(schema.leadActivities.leadId, lead.id),
+        orderBy: (t, { asc }) => [asc(t.createdAt)],
+      });
+      const shares = rows.filter((r) => r.type === "property_shared");
+      expect(shares).toHaveLength(2);
+      expect(shares[0].channel).toBe("whatsapp");
+      expect(shares[1].channel).toBeNull();
+    } finally {
+      await db.delete(schema.leadActivities).where(eq(schema.leadActivities.leadId, lead.id));
+      await db.delete(schema.leads).where(eq(schema.leads.id, lead.id));
+    }
   });
 });

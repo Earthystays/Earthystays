@@ -135,6 +135,10 @@ export const shareSelectedPropertiesSchema = previewShareMessageSchema.extend({
    *  this exact text is what gets logged/copied — never silently
    *  regenerated out from under an edit staff already made. */
   message: z.string().trim().min(1).optional(),
+  /** Set only when staff used "Open in WhatsApp" — lets the logged timeline
+   *  entry distinguish that from "Copy & log instead" (any other channel),
+   *  reusing the existing lead_channel enum rather than a new column. */
+  channel: z.enum(LEAD_CHANNELS).optional(),
 });
 
 export const AI_PROMPT_TEMPLATES = [

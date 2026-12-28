@@ -170,4 +170,14 @@ describe("previewShareMessageSchema / shareSelectedPropertiesSchema", () => {
     });
     expect(result.success).toBe(false);
   });
+
+  it("share schema accepts an optional channel, set only for Open in WhatsApp", () => {
+    const withChannel = shareSelectedPropertiesSchema.safeParse({ leadId, slugs: ["casa-azul"], channel: "whatsapp" });
+    expect(withChannel.success).toBe(true);
+    const withoutChannel = shareSelectedPropertiesSchema.safeParse({ leadId, slugs: ["casa-azul"] });
+    expect(withoutChannel.success).toBe(true);
+    if (withoutChannel.success) {
+      expect(withoutChannel.data.channel).toBeUndefined();
+    }
+  });
 });

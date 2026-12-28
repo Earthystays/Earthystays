@@ -173,7 +173,7 @@ export async function shareSelectedPropertiesAction(
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
-  const { leadId, slugs, customNote, priceOverrides, message: editedMessage } = parsed.data;
+  const { leadId, slugs, customNote, priceOverrides, message: editedMessage, channel } = parsed.data;
 
   const lead = await getLead(leadId);
   if (!lead) return { ok: false, error: "Lead not found" };
@@ -189,7 +189,11 @@ export async function shareSelectedPropertiesAction(
   // An edited preview is logged verbatim — never silently regenerated out
   // from under a staff edit.
   const message = editedMessage ?? buildPropertySharingMessage(lead, selected, { customNote, priceOverrides });
-  await addLeadTimelineEntry(leadId, { type: "property_shared", body: message });
+  // `channel` is set only when staff used "Open in WhatsApp" — distinguishes
+  // that from "Copy & log instead" (left unset) without a new column or a
+  // new activity type; the row itself still only ever says "shared," never
+  // "sent" or "delivered".
+  await addLeadTimelineEntry(leadId, { type: "property_shared", body: message, channel });
 
   await logAdminAction({
     action: "lead.properties_shared",

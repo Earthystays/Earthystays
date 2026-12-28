@@ -115,6 +115,27 @@ export function LeadDetailView({
     const bestMatch = matches.find((m) => m.liveVerified && m.liveStatus === "available");
     return new Set(bestMatch ? [bestMatch.slug] : []);
   });
+
+  // `matches` is recomputed server-side on every request (e.g. after a
+  // guest-count or stay-date edit via revalidatePath), but this component
+  // itself is never remounted — `selected`'s useState initializer above only
+  // ran once. Without this, a previously-ticked property that drops out of
+  // a fresh `matches` (e.g. party size now exceeds its maxGuests) silently
+  // disappears from the rendered list while its slug lingers in `selected`,
+  // inflating the "Preview message (N)" count and permanently occupying one
+  // of the 7-selection slots. Adjusted during render (React's documented
+  // pattern for this) rather than in an effect, so there's no extra render
+  // flash of the stale state before it's pruned.
+  const [prevMatches, setPrevMatches] = useState(matches);
+  if (matches !== prevMatches) {
+    setPrevMatches(matches);
+    const validSlugs = new Set(matches.map((m) => m.slug));
+    setSelected((prev) => {
+      const next = new Set([...prev].filter((slug) => validSlugs.has(slug)));
+      return next.size === prev.size ? prev : next;
+    });
+  }
+
   const selectedMatches = matches.filter((m) => selected.has(m.slug));
 
   return (
@@ -750,11 +771,11 @@ function PropertyMatchingCard({
    *  card's selection state — the one step both "Copy & log" and "Open in
    *  WhatsApp" share, since the only thing that differs between them is
    *  how the text actually reaches the guest. */
-  function logShareAndReset(onLogged: (message: string) => void) {
+  function logShareAndReset(onLogged: (message: string) => void, channel?: "whatsapp") {
     if (!preview) return;
     const message = preview;
     start(async () => {
-      const res = await shareSelectedPropertiesAction({ leadId, slugs: [...selected], message });
+      const res = await shareSelectedPropertiesAction({ leadId, slugs: [...selected], message, channel });
       if (!res.ok) {
         toast.error(res.error ?? "Could not share");
         return;
@@ -790,7 +811,7 @@ function PropertyMatchingCard({
     logShareAndReset((message) => {
       window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer");
       toast.success("Opened in WhatsApp — tap Send there to deliver it.");
-    });
+    }, "whatsapp");
   }
 
   if (preview !== null) {

@@ -26,6 +26,15 @@ function sanitizeParam(value: string): string {
   return flat.length > 0 ? flat.slice(0, 900) : "—";
 }
 
+/** Guest numbers are stored as a bare 10-digit Indian mobile (no country
+ *  code) — the Cloud API requires full MSISDN digits, so a bare 10-digit
+ *  number is assumed Indian and gets "91" prepended. A number already
+ *  carrying a country code (11+ digits) passes through unchanged. */
+function normalizeIndianMsisdn(value: string): string {
+  const digits = value.replace(/[^\d]/g, "");
+  return digits.length === 10 ? `91${digits}` : digits;
+}
+
 /**
  * Sends one approved WhatsApp template message via the Meta Cloud API.
  * Returns ok:false (never throws) when the Cloud API isn't configured, the
@@ -42,7 +51,7 @@ export async function sendReviewWhatsAppTemplate(input: {
   if (!token || !phoneId) {
     return { ok: false, error: "WhatsApp Cloud API is not configured on this server" };
   }
-  const to = input.to.replace(/[^\d]/g, "");
+  const to = normalizeIndianMsisdn(input.to);
   if (!to) return { ok: false, error: "no WhatsApp number on file" };
 
   try {

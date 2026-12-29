@@ -66,15 +66,64 @@ export function normalizeIndianMsisdn(value: string): string {
   return digits.length === 10 ? `91${digits}` : digits;
 }
 
+export type MediaUploadResult = { ok: true; mediaId: string } | { ok: false; error: string };
+
+/**
+ * Uploads one file to Meta's per-phone-number media store, returning a
+ * media id valid for ~30 days (long enough to be used immediately in the
+ * same request that generated it, which is the only way this is used
+ * today — nothing persists a media id for later reuse). Required before a
+ * template send can reference a document in its header component; Meta has
+ * no "send this URL as an attachment" option for template messages.
+ */
+export async function uploadWhatsAppMedia(
+  fileBuffer: Buffer,
+  filename: string,
+  mimeType: string,
+): Promise<MediaUploadResult> {
+  const token = process.env.WHATSAPP_CLOUD_TOKEN;
+  const phoneId = process.env.WHATSAPP_CLOUD_PHONE_ID;
+  if (!token || !phoneId) {
+    return { ok: false, error: "WhatsApp Cloud API is not configured on this server" };
+  }
+  try {
+    const form = new FormData();
+    form.append("messaging_product", "whatsapp");
+    form.append("file", new Blob([new Uint8Array(fileBuffer)], { type: mimeType }), filename);
+
+    const res = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${phoneId}/media`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}` },
+      body: form,
+    });
+    const body = await res.text().catch(() => "");
+    if (!res.ok) {
+      console.error(`[whatsapp/cloud-api] media upload rejected (${res.status})`, body);
+      return { ok: false, error: `WhatsApp media upload rejected (${res.status}): ${body}`.slice(0, 500) };
+    }
+    const parsed = JSON.parse(body) as { id?: string };
+    if (!parsed.id) return { ok: false, error: "WhatsApp media upload returned no id" };
+    return { ok: true, mediaId: parsed.id };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error("[whatsapp/cloud-api] media upload failed", err);
+    return { ok: false, error: message.slice(0, 500) };
+  }
+}
+
 /**
  * Sends one approved WhatsApp template message. Returns ok:false (never
  * throws) when the Cloud API isn't configured, the recipient is empty, or
  * Meta rejects the send — callers persist `error` for admin visibility.
+ * `headerDocument` is optional: only templates actually approved with a
+ * Document header component accept it (Meta rejects the send otherwise) —
+ * omit it for a plain text-body template like the review-request ones.
  */
 export async function sendWhatsAppTemplate(input: {
   to: string;
   templateName: string;
   bodyParams: string[];
+  headerDocument?: { mediaId: string; filename: string };
 }): Promise<WhatsAppSendResult> {
   const token = process.env.WHATSAPP_CLOUD_TOKEN;
   const phoneId = process.env.WHATSAPP_CLOUD_PHONE_ID;
@@ -83,6 +132,23 @@ export async function sendWhatsAppTemplate(input: {
   }
   const to = normalizeIndianMsisdn(input.to);
   if (!to) return { ok: false, error: "no WhatsApp number on file" };
+
+  const components: Record<string, unknown>[] = [];
+  if (input.headerDocument) {
+    components.push({
+      type: "header",
+      parameters: [
+        {
+          type: "document",
+          document: { id: input.headerDocument.mediaId, filename: input.headerDocument.filename },
+        },
+      ],
+    });
+  }
+  components.push({
+    type: "body",
+    parameters: input.bodyParams.map((text) => ({ type: "text", text: sanitizeParam(text) })),
+  });
 
   try {
     const res = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${phoneId}/messages`, {
@@ -98,12 +164,7 @@ export async function sendWhatsAppTemplate(input: {
         template: {
           name: input.templateName,
           language: { code: "en" },
-          components: [
-            {
-              type: "body",
-              parameters: input.bodyParams.map((text) => ({ type: "text", text: sanitizeParam(text) })),
-            },
-          ],
+          components,
         },
       }),
     });

@@ -52,6 +52,7 @@ import {
   sendWhatsAppTemplate,
   isWhatsappCloudConfigured,
   evaluateWhatsappEligibility,
+  uploadWhatsAppMedia,
   type WhatsAppSendResult,
 } from "../whatsapp/cloud-api";
 import { computeAdminBookingPricing } from "./admin-pricing";
@@ -658,10 +659,32 @@ export async function sendBookingConfirmationWhatsApp(
   const checkIn = booking.checkIn ? WA_CONFIRMATION_DATE_FMT.format(new Date(booking.checkIn)) : "—";
   const checkOut = booking.checkOut ? WA_CONFIRMATION_DATE_FMT.format(new Date(booking.checkOut)) : "—";
 
+  // Same idempotent generator the email confirmation uses (see
+  // sendBookingConfirmationEmail) — never regenerates/re-numbers on repeat
+  // calls, so this is a cheap no-op if the invoice already exists.
+  let headerDocument: { mediaId: string; filename: string } | undefined;
+  try {
+    const invoice = await generateInvoiceForBooking(db, booking.id, now);
+    const pdfPath = path.join(process.cwd(), "public", invoice.pdfUrl.replace(/^\//, ""));
+    const pdfBuffer = await fs.readFile(pdfPath);
+    const filename = `${invoice.invoiceNumber.replace(/[^A-Za-z0-9._-]/g, "-")}.pdf`;
+    const upload = await uploadWhatsAppMedia(pdfBuffer, filename, "application/pdf");
+    if (upload.ok) {
+      headerDocument = { mediaId: upload.mediaId, filename };
+    } else {
+      console.error(`[admin-service] invoice media upload failed for booking ${booking.id}: ${upload.error}`);
+    }
+  } catch (err) {
+    // Don't block the WhatsApp send over an invoice failure — send without
+    // the attachment rather than not at all (same policy as the email path).
+    console.error(`[admin-service] invoice generation/read failed for WhatsApp confirmation, booking ${booking.id}`, err);
+  }
+
   const result = await sendWhatsAppTemplate({
     to: eligibility.to,
     templateName: getBookingConfirmationTemplateName(),
     bodyParams: [guest.fullName.trim().split(" ")[0] || "there", propertyName, checkIn, checkOut, booking.bookingNumber],
+    headerDocument,
   });
 
   await db

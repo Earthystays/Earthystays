@@ -144,11 +144,18 @@ export async function setManualAvailability(
 // slow Desk degrades to the existing "live pricing couldn't be verified"
 // banner within a few seconds instead of freezing the page — list prices
 // still show either way, this only bounds how long staff wait to find out
-// whether the live price came through.
+// whether the live price came through. This default suits a small
+// candidate list (the query-detail "Check availability" button); a caller
+// searching the whole portfolio should pass a longer timeoutMs — see
+// BULK_SEARCH_TIMEOUT_MS below, sized for the Desk's own request batching
+// (added 2026-12-28 after it got rate-limited by Airbnb for searching too
+// fast), which makes a full-portfolio search take ~20-25s on its own.
 const SEARCH_TIMEOUT_MS = 8000;
+export const BULK_SEARCH_TIMEOUT_MS = 45000;
 
 export async function searchAvailability(
-  params: AvailabilitySearchParams
+  params: AvailabilitySearchParams,
+  timeoutMs: number = SEARCH_TIMEOUT_MS
 ): Promise<{ results: AvailabilitySearchResult[]; nights: number } | { error: string }> {
   const cfg = config();
   if (!cfg) return { error: "Availability Desk integration is not configured (AVAILABILITY_API_URL/SECRET)." };
@@ -162,7 +169,7 @@ export async function searchAvailability(
       },
       body: JSON.stringify(params),
       cache: "no-store",
-      signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
@@ -171,7 +178,7 @@ export async function searchAvailability(
     return res.json();
   } catch (err) {
     if (err instanceof Error && err.name === "TimeoutError") {
-      return { error: `Availability Desk did not respond within ${SEARCH_TIMEOUT_MS / 1000}s` };
+      return { error: `Availability Desk did not respond within ${timeoutMs / 1000}s` };
     }
     return { error: err instanceof Error ? err.message : "Failed to reach the Availability Desk" };
   }

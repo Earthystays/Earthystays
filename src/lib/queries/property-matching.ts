@@ -65,7 +65,17 @@ export function filterCandidateVillas(villas: Villa[], criteria: MatchCriteria):
   }
   if (criteria.location?.trim()) {
     const q = criteria.location.trim().toLowerCase();
-    results = results.filter((v) => [v.city, v.state].filter(Boolean).join(" ").toLowerCase().includes(q));
+    const locationFiltered = results.filter((v) => [v.city, v.state].filter(Boolean).join(" ").toLowerCase().includes(q));
+    // `location` is free text (sometimes a property name a guest or staff
+    // typed in rather than an actual place), so a literal substring match
+    // can legitimately hit zero villas even though plenty still fit on
+    // every other criterion. Falling back to "ignore this filter" rather
+    // than "show nothing" means a bad/non-geographic location only costs
+    // the location-specific narrowing, not the whole match — never widens
+    // results when the location genuinely does match something.
+    if (locationFiltered.length > 0) {
+      results = locationFiltered;
+    }
   }
   if (criteria.minGuests) {
     results = results.filter((v) => v.maxGuests >= criteria.minGuests!);

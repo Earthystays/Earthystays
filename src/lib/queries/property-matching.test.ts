@@ -104,6 +104,14 @@ describe("filterCandidateVillas", () => {
     expect(result.map((v) => v.slug).sort()).toEqual(["a", "c"]);
   });
 
+  it("falls back to ignoring the location filter when it would otherwise match nothing", () => {
+    // e.g. a property name typed into the location field rather than an
+    // actual place — every other criterion should still apply normally
+    // instead of silently returning zero candidates.
+    const result = filterCandidateVillas(villas, { location: "Private Pool Bungalow in Parra", privatePoolRequired: true });
+    expect(result.map((v) => v.slug).sort()).toEqual(["b", "c"]);
+  });
+
   it("requires the private pool amenity when privatePoolRequired is set", () => {
     const result = filterCandidateVillas(villas, { privatePoolRequired: true });
     expect(result.map((v) => v.slug).sort()).toEqual(["b", "c"]);

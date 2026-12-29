@@ -201,34 +201,38 @@ export function LeadDetailView({
       </header>
 
       {/* Primary workspace — the core open → understand → match → quote →
-          share loop, in that order left-to-right (and top-to-bottom once
-          this collapses to one column below lg). */}
-      {/* One shared card, divided by a thin rule between columns rather than
-          three separate bordered boxes — reads as a single workspace instead
-          of three stacked apps (feedback after the first redesign pass). */}
-      <div className="mt-6 grid grid-cols-1 divide-y divide-[hsl(38_18%_90%)] rounded-2xl border border-[hsl(38_18%_88%)] bg-white lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)_minmax(0,1fr)] lg:divide-x lg:divide-y-0">
-        <GuestDetailsCard lead={lead} accounts={accounts} />
-        <PropertyMatchingCard
-          leadId={lead.id}
-          lead={lead}
-          matches={matches}
-          availabilityCheck={availabilityCheck}
-          onAvailabilityChecked={onAvailabilityChecked}
-          selected={selected}
-          setSelected={setSelected}
-          priceOverrides={priceOverrides}
-          setPriceOverrides={setPriceOverrides}
-        />
-        <ShareWithGuestCard
-          leadId={lead.id}
-          lead={lead}
-          matches={matches}
-          selected={selected}
-          setSelected={setSelected}
-          priceOverrides={priceOverrides}
-          setPriceOverrides={setPriceOverrides}
-          savedReplies={savedReplies}
-        />
+          share loop: Guest Details full-width on top, then Matching
+          Properties/Share with Guest side by side below it (and stacked,
+          same order, below lg). One shared card throughout — a thin rule
+          between sections rather than separate bordered boxes, so it reads
+          as a single workspace instead of stacked apps. */}
+      <div className="mt-6 overflow-hidden rounded-2xl border border-[hsl(38_18%_88%)] bg-white">
+        <div className="border-b border-[hsl(38_18%_90%)]">
+          <GuestDetailsCard lead={lead} accounts={accounts} />
+        </div>
+        <div className="grid grid-cols-1 divide-y divide-[hsl(38_18%_90%)] lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:divide-x lg:divide-y-0">
+          <PropertyMatchingCard
+            leadId={lead.id}
+            lead={lead}
+            matches={matches}
+            availabilityCheck={availabilityCheck}
+            onAvailabilityChecked={onAvailabilityChecked}
+            selected={selected}
+            setSelected={setSelected}
+            priceOverrides={priceOverrides}
+            setPriceOverrides={setPriceOverrides}
+          />
+          <ShareWithGuestCard
+            leadId={lead.id}
+            lead={lead}
+            matches={matches}
+            selected={selected}
+            setSelected={setSelected}
+            priceOverrides={priceOverrides}
+            setPriceOverrides={setPriceOverrides}
+            savedReplies={savedReplies}
+          />
+        </div>
       </div>
 
       {/* Secondary workspace — Follow-ups, Activity & Notes, AI Assistant.

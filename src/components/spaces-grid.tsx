@@ -93,10 +93,7 @@ export function SpacesGrid({
     // the viewport, which previously caused the page to render at a tiny
     // mobile scale.
     <div className="min-w-0 overflow-hidden">
-      <h3 className="font-display text-xl font-bold tracking-tight text-foreground">
-        Spaces
-      </h3>
-      <p className="mt-1 text-xs text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         Tap any space to see more photos.
       </p>
       <div className="mt-5 flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">

@@ -43,7 +43,6 @@ import { getAmenityIcon } from "@/lib/amenity-icons";
 import { slugify } from "@/lib/slug";
 import { getCurrentUser } from "@/lib/session";
 import { PropertyHighlights } from "@/components/property/property-highlights";
-import { PropertySleeping } from "@/components/property/property-sleeping";
 import { RulesAndPolicies } from "@/components/property/rules-and-policies";
 import { buildStayInfoItems } from "@/lib/stay-info";
 
@@ -263,9 +262,6 @@ export async function PropertyDetail({ slug }: { slug: string }) {
   if (villa.video) tabs.push({ id: "video", label: "Video tour" });
   if (villa.highlights.length > 0) tabs.push({ id: "highlights", label: "Why you'll love it" });
   tabs.push({ id: "spaces", label: spacesLabel });
-  if (!showUnits && villa.bedrooms > 0) {
-    tabs.push({ id: "sleeping", label: "Sleeping" });
-  }
   tabs.push({ id: "amenities", label: "Amenities" });
   tabs.push({ id: "meals", label: "Meals" });
   if (assignedExperiences.length > 0) {
@@ -415,21 +411,12 @@ export async function PropertyDetail({ slug }: { slug: string }) {
                 blockedByUnit={blockedByUnit}
               />
             ) : (
-              <SpacesGrid images={villa.images} />
-            )}
-          </Section>
-
-          {/* SLEEPING ARRANGEMENT — villas/apartments only. Hotels & hostels
-              already show real bed configurations via their unit cards. */}
-          {!showUnits && villa.bedrooms > 0 && (
-            <Section id="sleeping" title="Sleeping arrangement">
-              <PropertySleeping
-                bedrooms={villa.bedrooms}
-                bathrooms={villa.bathrooms}
+              <SpacesGrid
+                images={villa.images}
                 bedroomDetails={villa.bedroomDetails}
               />
-            </Section>
-          )}
+            )}
+          </Section>
 
           {/* AMENITIES (merged: amenities + facilities, deduplicated) */}
           <Section id="amenities" title="Amenities">

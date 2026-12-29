@@ -13,7 +13,7 @@ import { LeadStatusControl } from "../status-control";
 import { LeadAssignControl, type StaffOption } from "../assign-control";
 import { CHANNEL_LABEL, type LeadChannel } from "../lead-meta";
 import { TIMELINE_ENTRY_TYPES, TIMELINE_ENTRY_LABEL, AI_DRAFT_STATUSES, PROPERTY_TYPES } from "@/lib/queries/validation";
-import type { PropertyMatch, AvailabilityCheckStatus } from "@/lib/queries/property-matching";
+import type { PropertyMatch, AvailabilityCheckStatus, MatchingPropertiesResult } from "@/lib/queries/property-matching";
 import { buildPropertySharingMessage } from "@/lib/queries/property-sharing-message";
 import { buildPrompt, PROMPT_TEMPLATE_LABEL, type AiPromptTemplate } from "@/lib/queries/ai-prompt";
 import { renderReplyTemplate, QUICK_REPLY_CATEGORY_LABEL } from "@/lib/queries/quick-reply-render";
@@ -90,8 +90,8 @@ export function LeadDetailView({
   followUps,
   staff,
   accounts,
-  matches,
-  availabilityCheck,
+  matches: initialMatches,
+  availabilityCheck: initialAvailabilityCheck,
   aiDrafts,
   savedReplies,
 }: {
@@ -109,32 +109,59 @@ export function LeadDetailView({
   const openFollowUps = followUps.filter((f) => !f.isCompleted);
   const completedFollowUps = followUps.filter((f) => f.isCompleted);
 
+  // The page renders instantly with list-price candidates only — live
+  // availability/pricing is fetched on demand (the "Check availability"
+  // button in PropertyMatchingCard), so matches/availabilityCheck live here
+  // as state rather than being used directly from props.
+  const [matches, setMatches] = useState(initialMatches);
+  const [availabilityCheck, setAvailabilityCheck] = useState(initialAvailabilityCheck);
+
   // Shared across Matching Properties, the quick-reply composer, and the AI
   // Assistant, so all three agree on "what's actually selected to quote" —
   // defaults to the single best live-verified-and-available match, if any,
-  // rather than forcing staff to re-pick it on every visit.
+  // rather than forcing staff to re-pick it on every visit. At first mount
+  // nothing is ever live-verified yet (the check hasn't run), so this only
+  // actually picks something once a completed check updates `matches` below.
   const [selected, setSelected] = useState<Set<string>>(() => {
     const bestMatch = matches.find((m) => m.liveVerified && m.liveStatus === "available");
     return new Set(bestMatch ? [bestMatch.slug] : []);
   });
 
-  // `matches` is recomputed server-side on every request (e.g. after a
-  // guest-count or stay-date edit via revalidatePath), but this component
-  // itself is never remounted — `selected`'s useState initializer above only
-  // ran once. Without this, a previously-ticked property that drops out of
-  // a fresh `matches` (e.g. party size now exceeds its maxGuests) silently
-  // disappears from the rendered list while its slug lingers in `selected`,
-  // inflating the "Preview message (N)" count and permanently occupying one
-  // of the 7-selection slots. Adjusted during render (React's documented
+  // `initialMatches` is recomputed server-side on every request (e.g. after
+  // a guest-count or stay-date edit via revalidatePath), but this component
+  // itself is never remounted. Re-syncs local state from fresh props (so an
+  // edited stay date correctly resets to "not yet checked" instead of
+  // keeping a stale live result) and prunes any selected slug that dropped
+  // out of the new candidates (e.g. party size now exceeds its maxGuests) —
+  // otherwise it'd silently vanish from the list while its slug lingered in
+  // `selected`, inflating the share count and permanently occupying one of
+  // the 7 selection slots. Adjusted during render (React's documented
   // pattern for this) rather than in an effect, so there's no extra render
   // flash of the stale state before it's pruned.
-  const [prevMatches, setPrevMatches] = useState(matches);
-  if (matches !== prevMatches) {
-    setPrevMatches(matches);
-    const validSlugs = new Set(matches.map((m) => m.slug));
+  const [prevInitialMatches, setPrevInitialMatches] = useState(initialMatches);
+  if (initialMatches !== prevInitialMatches) {
+    setPrevInitialMatches(initialMatches);
+    setMatches(initialMatches);
+    setAvailabilityCheck(initialAvailabilityCheck);
+    const validSlugs = new Set(initialMatches.map((m) => m.slug));
     setSelected((prev) => {
       const next = new Set([...prev].filter((slug) => validSlugs.has(slug)));
       return next.size === prev.size ? prev : next;
+    });
+  }
+
+  /** Called once the "Check availability" button's fetch resolves —
+   *  updates the shared matches/availabilityCheck, and auto-picks the best
+   *  verified-and-available match if staff haven't manually selected
+   *  anything yet (mirrors the intent of the `selected` initializer above,
+   *  which can't fire until real data exists). */
+  function onAvailabilityChecked(result: MatchingPropertiesResult) {
+    setMatches(result.matches);
+    setAvailabilityCheck(result.availabilityCheck);
+    setSelected((prev) => {
+      if (prev.size > 0) return prev;
+      const bestMatch = result.matches.find((m) => m.liveVerified && m.liveStatus === "available");
+      return bestMatch ? new Set([bestMatch.slug]) : prev;
     });
   }
 
@@ -186,6 +213,7 @@ export function LeadDetailView({
           lead={lead}
           matches={matches}
           availabilityCheck={availabilityCheck}
+          onAvailabilityChecked={onAvailabilityChecked}
           selected={selected}
           setSelected={setSelected}
           priceOverrides={priceOverrides}
@@ -802,9 +830,11 @@ function FollowUpsCard({
 }
 
 function PropertyMatchingCard({
+  leadId,
   lead,
   matches,
   availabilityCheck,
+  onAvailabilityChecked,
   selected,
   setSelected,
   priceOverrides,
@@ -814,6 +844,7 @@ function PropertyMatchingCard({
   lead: LeadRow;
   matches: PropertyMatch[];
   availabilityCheck: AvailabilityCheckStatus;
+  onAvailabilityChecked: (result: MatchingPropertiesResult) => void;
   selected: Set<string>;
   setSelected: Dispatch<SetStateAction<Set<string>>>;
   priceOverrides: Record<string, string>;
@@ -834,6 +865,20 @@ function PropertyMatchingCard({
   // clutter. A slug that already has a saved value stays expanded so an
   // existing quote is never hidden.
   const [expandedOverrides, setExpandedOverrides] = useState<Set<string>>(new Set());
+
+  // The live Airbnb lookup behind this can take several seconds (capped at
+  // 8s server-side) — explicit, staff-triggered, never automatic on page
+  // load, so a query that's only being glanced at never makes the Desk do
+  // a live search.
+  const [checking, setChecking] = useState(false);
+  function checkAvailability() {
+    setChecking(true);
+    fetch(`/api/admin/queries/${leadId}/live-availability`)
+      .then((res) => res.json())
+      .then((data: MatchingPropertiesResult) => onAvailabilityChecked(data))
+      .catch(() => onAvailabilityChecked({ matches, availabilityCheck: "error" }))
+      .finally(() => setChecking(false));
+  }
 
   return (
     <section className="min-w-0 p-5">
@@ -859,6 +904,19 @@ function PropertyMatchingCard({
         <p className="mt-3 rounded-lg border border-[#E3B0AC] bg-[#F9E3E1] px-3 py-2 text-left text-[11px] text-[#8A3C37]">
           Live pricing couldn&apos;t be verified right now — every price below is list price only. Don&apos;t rely on availability until this clears.
         </p>
+      )}
+
+      {matches.length > 0 && availabilityCheck === "not_checked" && (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={checkAvailability}
+          disabled={checking}
+          className="mt-3 w-full"
+        >
+          {checking ? "Checking…" : "Check live availability & pricing"}
+        </Button>
       )}
 
       <ul className="mt-3 space-y-2">

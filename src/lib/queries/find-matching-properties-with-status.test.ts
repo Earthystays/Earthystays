@@ -8,7 +8,7 @@
  * verified result — see property-matching.ts's own header comment on the
  * "stop discarding this" fix this type exists for.
  */
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const getVillas = vi.fn();
 const isAvailabilityDeskConfigured = vi.fn();
@@ -24,7 +24,11 @@ vi.mock("@/lib/availability-site-match", () => ({
   buildSiteListingMatcher: (...args: unknown[]) => buildSiteListingMatcher(...args),
 }));
 
-const { findMatchingPropertiesWithStatus } = await import("./property-matching");
+const { findMatchingPropertiesWithStatus, getInstantMatches } = await import("./property-matching");
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
 
 function villa(overrides: Record<string, unknown> = {}) {
   return {
@@ -119,5 +123,31 @@ describe("findMatchingPropertiesWithStatus", () => {
     expect(result.availabilityCheck).toBe("ok");
     expect(result.matches[0].liveVerified).toBe(true);
     expect(result.matches[0].liveNightlyPrice).toBe(18000);
+  });
+});
+
+describe("getInstantMatches", () => {
+  it("reports \"no_dates\" without touching isAvailabilityDeskConfigured, for the instant page-load render", () => {
+    getVillas.mockReturnValue([villa()]);
+    const result = getInstantMatches(lead() as never);
+    expect(result.availabilityCheck).toBe("no_dates");
+    expect(result.matches[0].liveVerified).toBe(false);
+    expect(isAvailabilityDeskConfigured).not.toHaveBeenCalled();
+  });
+
+  it("reports \"not_configured\" when dates are set but the Desk has no env vars configured", () => {
+    getVillas.mockReturnValue([villa()]);
+    isAvailabilityDeskConfigured.mockReturnValue(false);
+    const result = getInstantMatches(lead({ checkIn: "2027-01-10", checkOut: "2027-01-13" }) as never);
+    expect(result.availabilityCheck).toBe("not_configured");
+  });
+
+  it("reports \"not_checked\" when dates are set and the Desk is configured, without ever calling searchAvailability", () => {
+    getVillas.mockReturnValue([villa()]);
+    isAvailabilityDeskConfigured.mockReturnValue(true);
+    const result = getInstantMatches(lead({ checkIn: "2027-01-10", checkOut: "2027-01-13" }) as never);
+    expect(result.availabilityCheck).toBe("not_checked");
+    expect(result.matches[0].liveVerified).toBe(false);
+    expect(searchAvailability).not.toHaveBeenCalled();
   });
 });

@@ -148,39 +148,64 @@ export function mergeAvailability(
   });
 }
 
-/** Which of four situations produced this match list — "not_configured" and
+/** Which of five situations produced this match list — "not_configured" and
  *  "error" previously collapsed into the exact same silent fallback as
  *  "no_dates", with nothing telling staff that live-price verification
  *  itself was broken rather than simply not applicable yet. Surfaced so the
  *  UI can show a distinct warning for the two cases that mean "something's
- *  actually wrong," separate from the routine "add dates" nudge. */
-export type AvailabilityCheckStatus = "no_dates" | "not_configured" | "error" | "ok";
+ *  actually wrong," separate from the routine "add dates" nudge.
+ *  "not_checked" is a fifth, UI-only state: dates are set and the Desk is
+ *  configured, but nobody has asked for the live check yet (see
+ *  getInstantMatches — the live Airbnb lookup can take several seconds, so
+ *  it only runs when staff explicitly click "Check availability", never on
+ *  page load). */
+export type AvailabilityCheckStatus = "no_dates" | "not_configured" | "not_checked" | "error" | "ok";
 
 export type MatchingPropertiesResult = {
   matches: PropertyMatch[];
   availabilityCheck: AvailabilityCheckStatus;
 };
 
+/** The synchronous, DB-only half of findMatchingPropertiesWithStatus — no
+ *  network call, so it's safe to run on every page load. Returns the same
+ *  candidates at list price for the three situations that need no live
+ *  lookup (no dates / Desk not configured / not checked yet); callers that
+ *  need the actual live-verified result call findMatchingPropertiesWithStatus
+ *  instead, which reuses this for its first two branches. */
+export function getInstantMatches(lead: LeadRow): MatchingPropertiesResult {
+  const criteria = leadToMatchCriteria(lead);
+  const candidates = filterCandidateVillas(getVillas(), criteria);
+  const matches = mergeAvailability(candidates, null, null);
+
+  if (!lead.checkIn || !lead.checkOut) {
+    return { matches, availabilityCheck: "no_dates" };
+  }
+  if (!isAvailabilityDeskConfigured()) {
+    return { matches, availabilityCheck: "not_configured" };
+  }
+  return { matches, availabilityCheck: "not_checked" };
+}
+
 /** The real orchestrator: candidate villas filtered from the lead's stated
  *  requirements, with live availability merged in when dates are known and
  *  the Availability Desk is configured. Never throws on a missing/failed
  *  Availability Desk call — falls back to unverified list-price candidates,
  *  exactly like /admin/availability already does — but now reports which of
- *  the four situations actually applied, instead of discarding that. */
+ *  the five situations actually applied, instead of discarding that. Always
+ *  does the real network call when dates+config allow it — unlike the page's
+ *  initial render (which uses getInstantMatches instead), the Server Actions
+ *  that actually build/send a guest-facing message need the real result
+ *  every time, whether or not staff clicked "Check availability" first. */
 export async function findMatchingPropertiesWithStatus(lead: LeadRow): Promise<MatchingPropertiesResult> {
+  const instant = getInstantMatches(lead);
+  if (instant.availabilityCheck !== "not_checked") return instant;
+
   const criteria = leadToMatchCriteria(lead);
   const candidates = filterCandidateVillas(getVillas(), criteria);
 
-  if (!lead.checkIn || !lead.checkOut) {
-    return { matches: mergeAvailability(candidates, null, null), availabilityCheck: "no_dates" };
-  }
-  if (!isAvailabilityDeskConfigured()) {
-    return { matches: mergeAvailability(candidates, null, null), availabilityCheck: "not_configured" };
-  }
-
   const result = await searchAvailability({
-    checkIn: lead.checkIn,
-    checkOut: lead.checkOut,
+    checkIn: lead.checkIn!,
+    checkOut: lead.checkOut!,
     adults: lead.adultsCount ?? 1,
     children: lead.childrenCount ?? 0,
   });

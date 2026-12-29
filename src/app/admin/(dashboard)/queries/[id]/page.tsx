@@ -6,7 +6,7 @@ import {
   listStaff,
   listCommunicationAccounts,
 } from "@/lib/queries/service";
-import { findMatchingPropertiesWithStatus } from "@/lib/queries/property-matching";
+import { getInstantMatches } from "@/lib/queries/property-matching";
 import { listAiDrafts } from "@/lib/queries/ai-drafts";
 import { listSavedReplies } from "@/lib/queries/quick-replies";
 import { LeadDetailView } from "./lead-detail-view";
@@ -24,12 +24,16 @@ export default async function QueryDetailPage({ params }: { params: Promise<{ id
   const lead = await getLead(id);
   if (!lead) notFound();
 
-  const [timeline, followUps, staffList, accounts, matchResult, aiDrafts, savedReplies] = await Promise.all([
+  // Instant, DB-only candidates — the live Airbnb lookup can take several
+  // seconds, so it never runs on page load; staff trigger it explicitly via
+  // the "Check availability" button (see live-availability/route.ts).
+  const matchResult = getInstantMatches(lead);
+
+  const [timeline, followUps, staffList, accounts, aiDrafts, savedReplies] = await Promise.all([
     listLeadTimeline(id),
     listFollowUpsForLead(id),
     listStaff(),
     listCommunicationAccounts(),
-    findMatchingPropertiesWithStatus(lead),
     listAiDrafts(id),
     listSavedReplies(),
   ]);

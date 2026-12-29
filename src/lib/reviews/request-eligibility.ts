@@ -27,42 +27,11 @@ export function canAttemptChannel(sentAt: Date | null, attemptCount: number): bo
   return sentAt === null && attemptCount < MAX_SEND_ATTEMPTS;
 }
 
-/** Same number on file as the booking-detail admin UI already prefers:
- *  the dedicated WhatsApp number, falling back to the plain phone. */
-export function resolveWhatsappNumber(guest: { whatsapp?: string | null; phone?: string | null }): string | null {
-  const wa = guest.whatsapp?.trim();
-  if (wa) return wa;
-  const phone = guest.phone?.trim();
-  return phone || null;
-}
-
-export type WhatsappEligibility =
-  | { attempt: true; to: string }
-  | { attempt: false; reason: string };
-
-/**
- * Requirement: "WhatsApp messages must only be sent where guest consent is
- * available. Email should work independently as an alternative channel."
- * Consent absence (or no number, or the Cloud API being unconfigured) is a
- * SKIP, not a failure — callers must not count it against attempt_count, so
- * that consent granted later still gets a genuine first attempt.
- */
-export function evaluateWhatsappEligibility(
-  guest: { whatsappOptIn: boolean; whatsapp?: string | null; phone?: string | null },
-  cloudConfigured: boolean,
-): WhatsappEligibility {
-  if (!cloudConfigured) {
-    return { attempt: false, reason: "WhatsApp Cloud API is not configured on this server" };
-  }
-  if (!guest.whatsappOptIn) {
-    return { attempt: false, reason: "Guest has not consented to WhatsApp messages" };
-  }
-  const to = resolveWhatsappNumber(guest);
-  if (!to) {
-    return { attempt: false, reason: "No WhatsApp number on file for guest" };
-  }
-  return { attempt: true, to };
-}
+// Guest consent/number-resolution eligibility now lives in
+// src/lib/whatsapp/cloud-api.ts, since booking confirmation (a second,
+// non-review feature) needs the exact same check. Re-exported here so
+// existing imports in this reviews module keep working unchanged.
+export { resolveWhatsappNumber, evaluateWhatsappEligibility, type WhatsappEligibility } from "@/lib/whatsapp/cloud-api";
 
 /**
  * Every phase (initial, first reminder, final reminder) is timed off the

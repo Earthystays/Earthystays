@@ -197,6 +197,12 @@ export const bookings = pgTable(
      *  it to the latest send time. */
     confirmationEmailSentAt: timestamp("confirmation_email_sent_at", { withTimezone: true }),
 
+    /** Same one-time-send guard as confirmationEmailSentAt, for the
+     *  WhatsApp confirmation (sent only when the guest has opted in and the
+     *  Cloud API is configured — see sendBookingConfirmationWhatsApp). */
+    confirmationWhatsappSentAt: timestamp("confirmation_whatsapp_sent_at", { withTimezone: true }),
+    confirmationWhatsappLastError: text("confirmation_whatsapp_last_error"),
+
     bookingSource: bookingSource("booking_source"),
     /** Staff-only: never exposed on any guest-facing route. */
     internalNotes: text("internal_notes"),

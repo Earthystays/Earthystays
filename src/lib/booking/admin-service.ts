@@ -48,6 +48,12 @@ import { buildCancellationSnapshot } from "../finance/cancellation-policies";
 import { FINANCE_DEFAULTS } from "../finance/config";
 import type { TaxSnapshot } from "../finance/tax";
 import { notifyGuestOfBookingConfirmation } from "../notify";
+import {
+  sendWhatsAppTemplate,
+  isWhatsappCloudConfigured,
+  evaluateWhatsappEligibility,
+  type WhatsAppSendResult,
+} from "../whatsapp/cloud-api";
 import { computeAdminBookingPricing } from "./admin-pricing";
 import { generateInvoiceForBooking } from "../invoice/generate-invoice";
 import { type AuditSink, consoleAuditSink } from "./audit";
@@ -605,6 +611,92 @@ export async function sendConfirmationEmailIfConfirmed(
     }
   } catch (err) {
     console.error(`[admin-service] auto confirmation email threw for booking ${input.bookingId}`, err);
+  }
+}
+
+const WA_CONFIRMATION_DATE_FMT = new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+
+function getBookingConfirmationTemplateName(): string {
+  return process.env.WHATSAPP_BOOKING_CONFIRMATION_TEMPLATE ?? "booking_confirmation";
+}
+
+/**
+ * Guest-facing WhatsApp counterpart to sendBookingConfirmationEmail — same
+ * one-shot send, gated by the guest's WhatsApp opt-in (see
+ * evaluateWhatsappEligibility). A SKIP (no consent, no number, Cloud API
+ * unconfigured) is recorded as confirmationWhatsappLastError but never
+ * blocks the email channel, which is unconditional.
+ */
+export async function sendBookingConfirmationWhatsApp(
+  deps: AdminBookingDeps,
+  input: { bookingId: string },
+): Promise<WhatsAppSendResult> {
+  const { db } = deps;
+  const now = deps.now?.() ?? new Date();
+
+  const booking = await db.query.bookings.findFirst({ where: eq(schema.bookings.id, input.bookingId) });
+  if (!booking) return { ok: false, error: "Booking not found" };
+
+  const [guest, property] = await Promise.all([
+    db.query.users.findFirst({ where: eq(schema.users.id, booking.guestId) }),
+    booking.propertyId
+      ? db.query.properties.findFirst({ where: eq(schema.properties.slug, booking.propertyId) })
+      : Promise.resolve(undefined),
+  ]);
+  if (!guest) return { ok: false, error: "Guest not found" };
+
+  const eligibility = evaluateWhatsappEligibility(guest, isWhatsappCloudConfigured());
+  if (!eligibility.attempt) {
+    await db
+      .update(schema.bookings)
+      .set({ confirmationWhatsappLastError: eligibility.reason, updatedAt: now })
+      .where(eq(schema.bookings.id, booking.id));
+    return { ok: false, error: eligibility.reason };
+  }
+
+  const propertyName = property?.name ?? booking.propertyId ?? "your stay";
+  const checkIn = booking.checkIn ? WA_CONFIRMATION_DATE_FMT.format(new Date(booking.checkIn)) : "—";
+  const checkOut = booking.checkOut ? WA_CONFIRMATION_DATE_FMT.format(new Date(booking.checkOut)) : "—";
+
+  const result = await sendWhatsAppTemplate({
+    to: eligibility.to,
+    templateName: getBookingConfirmationTemplateName(),
+    bodyParams: [guest.fullName.trim().split(" ")[0] || "there", propertyName, checkIn, checkOut, booking.bookingNumber],
+  });
+
+  await db
+    .update(schema.bookings)
+    .set(
+      result.ok
+        ? { confirmationWhatsappSentAt: now, confirmationWhatsappLastError: null, updatedAt: now }
+        : { confirmationWhatsappLastError: (result.error ?? "unknown error").slice(0, 500), updatedAt: now },
+    )
+    .where(eq(schema.bookings.id, booking.id));
+
+  return result;
+}
+
+/** Same auto-fire-once guard as sendConfirmationEmailIfConfirmed, for the
+ *  WhatsApp channel. Independent of the email outcome — a guest without
+ *  WhatsApp consent still gets their email confirmation as normal. */
+export async function sendConfirmationWhatsAppIfConfirmed(
+  deps: AdminBookingDeps,
+  input: { bookingId: string; status: string },
+): Promise<void> {
+  if (input.status !== "CONFIRMED") return;
+  const { db } = deps;
+  const existing = await db.query.bookings.findFirst({
+    where: eq(schema.bookings.id, input.bookingId),
+    columns: { confirmationWhatsappSentAt: true },
+  });
+  if (existing?.confirmationWhatsappSentAt) return;
+  try {
+    const result = await sendBookingConfirmationWhatsApp(deps, { bookingId: input.bookingId });
+    if (!result.ok) {
+      console.error(`[admin-service] auto confirmation whatsapp skipped/failed for booking ${input.bookingId}: ${result.error}`);
+    }
+  } catch (err) {
+    console.error(`[admin-service] auto confirmation whatsapp threw for booking ${input.bookingId}`, err);
   }
 }
 

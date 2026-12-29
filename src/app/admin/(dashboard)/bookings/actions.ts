@@ -50,6 +50,8 @@ import {
   generateInvoiceIfConfirmed,
   sendBookingConfirmationEmail,
   sendConfirmationEmailIfConfirmed,
+  sendBookingConfirmationWhatsApp,
+  sendConfirmationWhatsAppIfConfirmed,
   recordBookingPayment,
   updateInternalNotes,
 } from "@/lib/booking/admin-service";
@@ -258,6 +260,10 @@ export async function createAdminBookingAction(formData: FormData): Promise<void
   if (!sendResult.ok) {
     console.error(`[bookings/actions] auto confirmation email failed for new booking ${result.bookingId}: ${sendResult.error}`);
   }
+  const waResult = await sendBookingConfirmationWhatsApp({ db: getDb() }, { bookingId: result.bookingId });
+  if (!waResult.ok) {
+    console.error(`[bookings/actions] auto confirmation whatsapp skipped/failed for new booking ${result.bookingId}: ${waResult.error}`);
+  }
 
   revalidateBookingPaths(result.bookingId);
   redirect(`/admin/bookings/${result.bookingId}?created=1`);
@@ -357,6 +363,7 @@ export async function updateBookingStatusAction(bookingId: string, status: Booki
   // if the guest has no email on file and the send itself is skipped.
   await generateInvoiceIfConfirmed({ db }, { bookingId, status });
   await sendConfirmationEmailIfConfirmed({ db }, { bookingId, status });
+  await sendConfirmationWhatsAppIfConfirmed({ db }, { bookingId, status });
 
   await logAdminAction({
     action: "booking.status_changed",

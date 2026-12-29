@@ -46,7 +46,7 @@ import { getVillaBySlug } from "@/lib/data/villas";
 import { propertyPath } from "@/lib/property-url";
 import { appOrigin, notifyGuestOfReviewRequest, notifyGuestOfReviewReminder, type SendEmailResult } from "@/lib/notify";
 import { submitReview, type CategoryRatings } from "@/lib/data/reviews";
-import { sendReviewWhatsAppTemplate, type WhatsAppSendResult } from "./review-whatsapp";
+import { sendWhatsAppTemplate as sendReviewWhatsAppTemplate, isWhatsappCloudConfigured, type WhatsAppSendResult } from "@/lib/whatsapp/cloud-api";
 import { generateReviewToken, hashReviewToken, encryptReviewToken, decryptReviewToken } from "./request-tokens";
 import {
   MAX_SEND_ATTEMPTS,
@@ -88,10 +88,6 @@ function getMinCheckoutAtCutoff(): Date | null {
   if (!raw) return null;
   const d = new Date(raw);
   return Number.isNaN(d.getTime()) ? null : d;
-}
-
-function isWhatsappCloudConfigured(): boolean {
-  return Boolean(process.env.WHATSAPP_CLOUD_TOKEN && process.env.WHATSAPP_CLOUD_PHONE_ID);
 }
 
 function getReviewRequestTemplateName(): string {

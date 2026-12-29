@@ -1,146 +1,153 @@
 {
-  "version": "7",
-  "dialect": "postgresql",
-  "entries": [
-    {
-      "idx": 0,
-      "version": "7",
-      "when": 1787314450153,
-      "tag": "0000_financial_foundation_phase_a",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "7",
-      "when": 1787320043360,
-      "tag": "0001_phase_b_core_model",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "7",
-      "when": 1787320729518,
-      "tag": "0002_phase_c_booking_holds",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "7",
-      "when": 1787328243268,
-      "tag": "0003_phase_d_payments",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "7",
-      "when": 1797000000000,
-      "tag": "0004_phase1_booking_pricing_eligibility",
-      "breakpoints": true
-    },
-    {
-      "idx": 5,
-      "version": "7",
-      "when": 1797100000000,
-      "tag": "0005_admin_bookings_ui",
-      "breakpoints": true
-    },
-    {
-      "idx": 6,
-      "version": "7",
-      "when": 1797200000000,
-      "tag": "0006_booking_adults_children",
-      "breakpoints": true
-    },
-    {
-      "idx": 7,
-      "version": "7",
-      "when": 1797300000000,
-      "tag": "0007_admin_booking_price_per_night",
-      "breakpoints": true
-    },
-    {
-      "idx": 8,
-      "version": "7",
-      "when": 1797400000000,
-      "tag": "0008_booking_invoice",
-      "breakpoints": true
-    },
-    {
-      "idx": 9,
-      "version": "7",
-      "when": 1797500000000,
-      "tag": "0009_booking_confirmation_email_sent_at",
-      "breakpoints": true
-    },
-    {
-      "idx": 10,
-      "version": "7",
-      "when": 1797600000000,
-      "tag": "0010_property_code_internal_name",
-      "breakpoints": true
-    },
-    {
-      "idx": 11,
-      "version": "7",
-      "when": 1797700000000,
-      "tag": "0011_property_code_unique",
-      "breakpoints": true
-    },
-    {
-      "idx": 12,
-      "version": "7",
-      "when": 1797800000000,
-      "tag": "0012_review_requests",
-      "breakpoints": true
-    },
-    {
-      "idx": 13,
-      "version": "7",
-      "when": 1797900000000,
-      "tag": "0013_checkout_anchor_and_final_reminder",
-      "breakpoints": true
-    },
-    {
-      "idx": 14,
-      "version": "7",
-      "when": 1798283994000,
-      "tag": "0014_query_management_system",
-      "breakpoints": true
-    },
-    {
-      "idx": 15,
-      "version": "7",
-      "when": 1798288225000,
-      "tag": "0015_lead_timeline_and_follow_ups",
-      "breakpoints": true
-    },
-    {
-      "idx": 16,
-      "version": "7",
-      "when": 1798291655000,
-      "tag": "0016_ai_drafts_and_quick_replies",
-      "breakpoints": true
-    },
-    {
-      "idx": 17,
-      "version": "7",
-      "when": 1798303977000,
-      "tag": "0017_marketing_contacts_and_campaigns",
-      "breakpoints": true
-    },
-    {
-      "idx": 18,
-      "version": "7",
-      "when": 1798310000000,
-      "tag": "0018_staff_default_website_assignee",
-      "breakpoints": true
-    },
-    {
-      "idx": 19,
-      "version": "7",
-      "when": 1798350000000,
-      "tag": "0019_whatsapp_webhook_events",
-      "breakpoints": true
-    }
-  ]
+	"version": "7",
+	"dialect": "postgresql",
+	"entries": [
+		{
+			"idx": 0,
+			"version": "7",
+			"when": 1787314450153,
+			"tag": "0000_financial_foundation_phase_a",
+			"breakpoints": true
+		},
+		{
+			"idx": 1,
+			"version": "7",
+			"when": 1787320043360,
+			"tag": "0001_phase_b_core_model",
+			"breakpoints": true
+		},
+		{
+			"idx": 2,
+			"version": "7",
+			"when": 1787320729518,
+			"tag": "0002_phase_c_booking_holds",
+			"breakpoints": true
+		},
+		{
+			"idx": 3,
+			"version": "7",
+			"when": 1787328243268,
+			"tag": "0003_phase_d_payments",
+			"breakpoints": true
+		},
+		{
+			"idx": 4,
+			"version": "7",
+			"when": 1797000000000,
+			"tag": "0004_phase1_booking_pricing_eligibility",
+			"breakpoints": true
+		},
+		{
+			"idx": 5,
+			"version": "7",
+			"when": 1797100000000,
+			"tag": "0005_admin_bookings_ui",
+			"breakpoints": true
+		},
+		{
+			"idx": 6,
+			"version": "7",
+			"when": 1797200000000,
+			"tag": "0006_booking_adults_children",
+			"breakpoints": true
+		},
+		{
+			"idx": 7,
+			"version": "7",
+			"when": 1797300000000,
+			"tag": "0007_admin_booking_price_per_night",
+			"breakpoints": true
+		},
+		{
+			"idx": 8,
+			"version": "7",
+			"when": 1797400000000,
+			"tag": "0008_booking_invoice",
+			"breakpoints": true
+		},
+		{
+			"idx": 9,
+			"version": "7",
+			"when": 1797500000000,
+			"tag": "0009_booking_confirmation_email_sent_at",
+			"breakpoints": true
+		},
+		{
+			"idx": 10,
+			"version": "7",
+			"when": 1797600000000,
+			"tag": "0010_property_code_internal_name",
+			"breakpoints": true
+		},
+		{
+			"idx": 11,
+			"version": "7",
+			"when": 1797700000000,
+			"tag": "0011_property_code_unique",
+			"breakpoints": true
+		},
+		{
+			"idx": 12,
+			"version": "7",
+			"when": 1797800000000,
+			"tag": "0012_review_requests",
+			"breakpoints": true
+		},
+		{
+			"idx": 13,
+			"version": "7",
+			"when": 1797900000000,
+			"tag": "0013_checkout_anchor_and_final_reminder",
+			"breakpoints": true
+		},
+		{
+			"idx": 14,
+			"version": "7",
+			"when": 1798283994000,
+			"tag": "0014_query_management_system",
+			"breakpoints": true
+		},
+		{
+			"idx": 15,
+			"version": "7",
+			"when": 1798288225000,
+			"tag": "0015_lead_timeline_and_follow_ups",
+			"breakpoints": true
+		},
+		{
+			"idx": 16,
+			"version": "7",
+			"when": 1798291655000,
+			"tag": "0016_ai_drafts_and_quick_replies",
+			"breakpoints": true
+		},
+		{
+			"idx": 17,
+			"version": "7",
+			"when": 1798303977000,
+			"tag": "0017_marketing_contacts_and_campaigns",
+			"breakpoints": true
+		},
+		{
+			"idx": 18,
+			"version": "7",
+			"when": 1798310000000,
+			"tag": "0018_staff_default_website_assignee",
+			"breakpoints": true
+		},
+		{
+			"idx": 19,
+			"version": "7",
+			"when": 1798350000000,
+			"tag": "0019_whatsapp_webhook_events",
+			"breakpoints": true
+		},
+		{
+			"idx": 20,
+			"version": "7",
+			"when": 1798360000000,
+			"tag": "0020_booking_confirmation_whatsapp",
+			"breakpoints": true
+		}
+	]
 }

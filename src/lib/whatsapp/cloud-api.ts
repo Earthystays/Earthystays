@@ -186,3 +186,52 @@ export async function sendWhatsAppTemplate(input: {
     return { ok: false, error: message.slice(0, 500) };
   }
 }
+
+/**
+ * Sends one free-form text message — only valid within Meta's 24-hour
+ * conversational window (a direct reply to a message the recipient sent
+ * first), unlike sendWhatsAppTemplate() which is the only option for a
+ * business-initiated send outside that window. Never throws — returns
+ * ok:false the same way sendWhatsAppTemplate does.
+ */
+export async function sendWhatsAppText(input: { to: string; body: string }): Promise<WhatsAppSendResult> {
+  const token = process.env.WHATSAPP_CLOUD_TOKEN;
+  const phoneId = process.env.WHATSAPP_CLOUD_PHONE_ID;
+  if (!token || !phoneId) {
+    return { ok: false, error: "WhatsApp Cloud API is not configured on this server" };
+  }
+  const to = normalizeIndianMsisdn(input.to);
+  if (!to) return { ok: false, error: "no WhatsApp number on file" };
+
+  try {
+    const res = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${phoneId}/messages`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        messaging_product: "whatsapp",
+        to,
+        type: "text",
+        text: { body: input.body },
+      }),
+    });
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      console.error(`[whatsapp/cloud-api] text send rejected (${res.status})`, body);
+      let message = body;
+      try {
+        message = JSON.parse(body)?.error?.message ?? body;
+      } catch {
+        /* not JSON — use the raw body */
+      }
+      return { ok: false, error: `WhatsApp rejected this (${res.status}): ${message}`.slice(0, 500) };
+    }
+    return { ok: true };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error("[whatsapp/cloud-api] text send failed", err);
+    return { ok: false, error: message.slice(0, 500) };
+  }
+}

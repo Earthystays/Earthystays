@@ -5,12 +5,24 @@ import * as schema from "@/db/schema";
 import { normalizePhone } from "@/lib/booking/guest-matching";
 import { createLead, findLeadsByPhone, addLeadTimelineEntry } from "@/lib/queries/service";
 import { parseWhatsAppWebhookPayload, verifyWhatsAppSignature } from "@/lib/queries/whatsapp-webhook";
+import { sendWhatsAppText } from "@/lib/whatsapp/cloud-api";
 
 /** A lead in one of these states is still an open conversation — an inbound
  *  message attaches to it. A closed one (BOOKED/LOST) doesn't get reopened
  *  by a stray message; a new lead is created instead, same reasoning as the
  *  website-enquiry dedup window in website-leads.ts. */
 const OPEN_STATUSES = new Set(["NEW", "IN_PROGRESS", "PROPERTY_SHARED", "PRICE_SHARED", "FOLLOW_UP"]);
+
+/** Off by default — never silently start auto-messaging real guests. Meta's
+ *  WhatsApp Manager has no no-code "greeting message" for Cloud API numbers
+ *  (only the plain WhatsApp Business app gets that), so this is the only way
+ *  to get one; turn on only once the wording's been confirmed live. */
+function autoGreetingEnabled(): boolean {
+  return process.env.WHATSAPP_AUTO_GREETING_ENABLED === "true";
+}
+
+const GREETING_TEXT =
+  "Hi! Thanks for messaging Earthy Stays — share your dates, number of guests, and preferred location and we'll get right back to you.";
 
 /** Meta's one-time webhook verification handshake. */
 export async function GET(req: Request) {
@@ -67,6 +79,7 @@ export async function POST(req: Request) {
       // can never match an existing lead, so it always creates a new one.
       const existing = normalizePhone(msg.fromPhone) ? await findLeadsByPhone(msg.fromPhone) : [];
       const open = existing.find((l) => OPEN_STATUSES.has(l.status));
+      const isNewLead = !open;
       const leadId = open?.id ?? (
         await createLead({
           guestName: msg.contactName || msg.fromPhone,
@@ -82,6 +95,27 @@ export async function POST(req: Request) {
         channel: "whatsapp",
         communicationAccountId: account?.id,
       });
+
+      // Only a brand-new conversation gets greeted — a message into one
+      // that's already open never re-triggers this, so a guest already
+      // being talked to never gets a stray reply.
+      if (isNewLead && autoGreetingEnabled()) {
+        const result = await sendWhatsAppText({ to: msg.fromPhone, body: GREETING_TEXT });
+        if (result.ok) {
+          await addLeadTimelineEntry(leadId, {
+            type: "outgoing_message",
+            body: GREETING_TEXT,
+            channel: "whatsapp",
+            communicationAccountId: account?.id,
+          });
+        } else {
+          await addLeadTimelineEntry(leadId, {
+            type: "note",
+            body: `Auto-greeting failed: ${result.error}`,
+            communicationAccountId: account?.id,
+          });
+        }
+      }
 
       await db
         .update(schema.whatsappWebhookEvents)

@@ -161,7 +161,20 @@ export function buildAvailabilityShareMessage(
       const status = r.status === "available" ? "available for your dates" : "please check availability for your dates";
       lines.push(`   ${formatMoney(r.nightlyPrice)}/night${total} — ${status}`);
     }
-    if (websiteUrl) lines.push(`   View & check availability: https://earthystays.com${websiteUrl}`);
+    // A custom quote is, by definition, a price only this guest sees — the
+    // website keeps showing its own live/list price regardless, which reads
+    // as a bait-and-switch if the guest checks it without this context
+    // (flagged directly: guests were getting confused and not booking
+    // because of exactly this mismatch). So the link itself stops implying
+    // "this is where you check the price" once a quote is in play, and the
+    // message says outright which number actually applies.
+    if (websiteUrl) {
+      lines.push(
+        override != null
+          ? `   View photos & details: https://earthystays.com${websiteUrl} (the price above is your rate — the website shows our standard pricing, which doesn't apply to you)`
+          : `   View & check availability: https://earthystays.com${websiteUrl}`,
+      );
+    }
     if (i < selected.length - 1) lines.push("");
   });
 

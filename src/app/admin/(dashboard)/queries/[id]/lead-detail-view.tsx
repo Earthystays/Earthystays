@@ -932,7 +932,11 @@ function AvailabilitySearchCard({
 
   const [pending, start] = useTransition();
 
-  function logShareAndReset(onLogged: (message: string) => void, channel?: "whatsapp") {
+  /** Logs the share in the background and resets selection once it
+   *  resolves — called from the WhatsApp link's onClick without blocking
+   *  the browser's own navigation (see whatsAppHref below), and directly
+   *  from Copy Message. */
+  function logShareInBackground(channel?: "whatsapp") {
     if (!messageText.trim() || selectedIds.size === 0) return;
     const message = messageText;
     const count = selectedIds.size;
@@ -942,7 +946,7 @@ function AvailabilitySearchCard({
         toast.error(res.error ?? "Could not share");
         return;
       }
-      onLogged(message);
+      if (channel === "whatsapp") toast.success("Logged — tap Send inside WhatsApp to deliver it.");
       setSelectedIds(new Set());
       setPriceOverrides({});
       setQuickReplyId(undefined);
@@ -951,34 +955,28 @@ function AvailabilitySearchCard({
   }
 
   function copyMessage() {
-    logShareAndReset((message) => {
-      navigator.clipboard.writeText(message).then(
-        () => toast.success("Copied — paste it to the guest."),
-        () => toast.success("Logged to the conversation — copy it from Activity & Notes to send manually"),
-      );
-    });
+    if (!messageText.trim() || selectedIds.size === 0) return;
+    navigator.clipboard.writeText(messageText).then(
+      () => toast.success("Copied — paste it to the guest."),
+      () => toast.success("Logged to the conversation — copy it from Activity & Notes to send manually"),
+    );
+    logShareInBackground();
   }
 
-  /** Same popup-safe pattern already proven in this file: open a blank tab
-   *  synchronously, in direct response to the click, then redirect it once
-   *  the share is actually logged — never after an await. */
-  function openInWhatsApp() {
+  /** A real `wa.me` link the staff member clicks directly, not a button
+   *  that calls window.open() — a JS-triggered window.open can be silently
+   *  blocked by a browser's popup blocker (confirmed still happening for a
+   *  real user 2026-12-30 even with the previous synchronous-open
+   *  workaround, which only reduces the odds, not eliminates them). A
+   *  direct click on a real anchor is just normal browser navigation and is
+   *  never blocked, by any browser, under any popup-blocker setting — the
+   *  one fix that actually guarantees this opens. */
+  function whatsAppHref(): string | undefined {
     const phone = lead.phoneNormalized || lead.phone.replace(/\D/g, "");
-    if (!phone) {
-      toast.error("No usable phone number on this lead — use Copy Message instead");
-      return;
-    }
-    const tab = window.open("", "_blank", "noreferrer");
-    logShareAndReset((message) => {
-      const url = `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
-      if (tab) {
-        tab.location.href = url;
-      } else {
-        window.open(url, "_blank", "noreferrer");
-      }
-      toast.success("Opened in WhatsApp — tap Send there to deliver it.");
-    }, "whatsapp");
+    if (!phone || !messageText.trim()) return undefined;
+    return `https://wa.me/${phone}?text=${encodeURIComponent(messageText)}`;
   }
+  const waHref = whatsAppHref();
 
   const effectivePrices = selectedResults
     .map((r) => overridesForMessage[String(r.property.id)] ?? r.nightlyPrice)
@@ -1303,13 +1301,19 @@ function AvailabilitySearchCard({
 
                     <div className="mt-3 grid grid-cols-2 gap-2">
                       <Button
-                        type="button"
                         size="sm"
                         className="bg-[#25D366] text-white hover:bg-[#1DA851]"
-                        onClick={openInWhatsApp}
-                        disabled={pending || !messageText.trim()}
+                        disabled={!waHref}
+                        render={
+                          <a
+                            href={waHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={() => logShareInBackground("whatsapp")}
+                          />
+                        }
                       >
-                        {pending ? "Opening…" : "Open in WhatsApp"}
+                        Open in WhatsApp
                       </Button>
                       <Button type="button" size="sm" variant="outline" onClick={copyMessage} disabled={pending || !messageText.trim()}>
                         {pending ? "Sharing…" : "Copy Message"}

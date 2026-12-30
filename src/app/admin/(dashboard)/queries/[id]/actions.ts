@@ -17,6 +17,7 @@ import {
   rescheduleFollowUpSchema,
   previewShareMessageSchema,
   shareSelectedPropertiesSchema,
+  shareAvailabilitySelectionSchema,
   createAiDraftSchema,
   updateAiDraftStatusSchema,
   updateLeadCriteriaSchema,
@@ -205,6 +206,35 @@ export async function shareSelectedPropertiesAction(
   // Returned so the client can best-effort copy it to the clipboard — the
   // log above has already succeeded regardless of whether that copy works.
   return { ok: true, message };
+}
+
+/** Logs a share built from the Desk-wide Availability search in Matching
+ *  Properties — unlike shareSelectedPropertiesAction, there's no site-villa
+ *  slug to re-validate server-side (these results don't all have a site
+ *  page), so this trusts the already-composed, staff-reviewed message and
+ *  just logs it — same audit trail (timeline entry + admin action log), no
+ *  different from the staff's point of view. */
+export async function shareAvailabilitySelectionAction(input: unknown): Promise<ActionResult> {
+  await requireAdmin();
+  const parsed = shareAvailabilitySelectionSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
+  }
+  const { leadId, message, propertyCount, channel } = parsed.data;
+
+  const lead = await getLead(leadId);
+  if (!lead) return { ok: false, error: "Lead not found" };
+
+  await addLeadTimelineEntry(leadId, { type: "property_shared", body: message, channel });
+
+  await logAdminAction({
+    action: "lead.properties_shared",
+    entity: "lead",
+    entityId: leadId,
+    summary: `Shared ${propertyCount} ${propertyCount === 1 ? "property" : "properties"}`,
+  });
+  revalidatePath(`/admin/queries/${leadId}`);
+  return { ok: true };
 }
 
 export async function createAiDraftAction(

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { DayPicker, type DateRange } from "react-day-picker";
@@ -16,16 +16,19 @@ import { LeadStatusControl } from "../status-control";
 import { LeadAssignControl, type StaffOption } from "../assign-control";
 import { CHANNEL_LABEL, type LeadChannel } from "../lead-meta";
 import { TIMELINE_ENTRY_TYPES, TIMELINE_ENTRY_LABEL, AI_DRAFT_STATUSES, PROPERTY_TYPES } from "@/lib/queries/validation";
-import type { PropertyMatch, AvailabilityCheckStatus, MatchingPropertiesResult } from "@/lib/queries/property-matching";
-import { buildPropertySharingMessage } from "@/lib/queries/property-sharing-message";
+import type { PropertyMatch } from "@/lib/queries/property-matching";
+import { buildAvailabilityShareMessage } from "@/lib/queries/property-sharing-message";
 import { buildPrompt, PROMPT_TEMPLATE_LABEL, type AiPromptTemplate } from "@/lib/queries/ai-prompt";
 import { renderReplyTemplate, QUICK_REPLY_CATEGORY_LABEL } from "@/lib/queries/quick-reply-render";
+// Type-only — elided at compile time, so none of availability-desk.ts's
+// server-only HTTP/secret-handling code reaches this client component.
+import type { AvailabilitySearchResult } from "@/lib/data/availability-desk";
 import {
   addTimelineEntryAction,
   createFollowUpAction,
   completeFollowUpAction,
   rescheduleFollowUpAction,
-  shareSelectedPropertiesAction,
+  shareAvailabilitySelectionAction,
   createAiDraftAction,
   updateAiDraftStatusAction,
   markAiDraftSentAction,
@@ -94,9 +97,12 @@ export function LeadDetailView({
   staff,
   accounts,
   matches: initialMatches,
-  availabilityCheck: initialAvailabilityCheck,
   aiDrafts,
   savedReplies,
+  availabilityConfigured,
+  availabilityPropertyTypes,
+  availabilityLocations,
+  websiteSlugById,
 }: {
   lead: LeadRow;
   timeline: LeadActivityRow[];
@@ -104,93 +110,28 @@ export function LeadDetailView({
   staff: StaffOption[];
   accounts: AccountOption[];
   matches: PropertyMatch[];
-  availabilityCheck: AvailabilityCheckStatus;
   aiDrafts: AiDraftRow[];
   savedReplies: SavedReplyRow[];
+  availabilityConfigured: boolean;
+  availabilityPropertyTypes: string[];
+  availabilityLocations: string[];
+  websiteSlugById: Record<number, string>;
 }) {
   const staffById = new Map(staff.map((s) => [s.id, s]));
   const openFollowUps = followUps.filter((f) => !f.isCompleted);
   const completedFollowUps = followUps.filter((f) => f.isCompleted);
 
-  // The page renders instantly with list-price candidates only — live
-  // availability/pricing is fetched on demand (the "Check availability"
-  // button in PropertyMatchingCard), so matches/availabilityCheck live here
-  // as state rather than being used directly from props.
-  const [matches, setMatches] = useState(initialMatches);
-  const [availabilityCheck, setAvailabilityCheck] = useState(initialAvailabilityCheck);
-
-  // Shared across Matching Properties, the quick-reply composer, and the AI
-  // Assistant, so all three agree on "what's actually selected to quote" —
-  // defaults to the single best live-verified-and-available match, if any,
-  // rather than forcing staff to re-pick it on every visit. At first mount
-  // nothing is ever live-verified yet (the check hasn't run), so this only
-  // actually picks something once a completed check updates `matches` below.
-  const [selected, setSelected] = useState<Set<string>>(() => {
-    const bestMatch = matches.find((m) => m.liveVerified && m.liveStatus === "available");
-    return new Set(bestMatch ? [bestMatch.slug] : []);
-  });
-
-  // `initialMatches` is recomputed server-side on every request (e.g. after
-  // a guest-count or stay-date edit via revalidatePath), but this component
-  // itself is never remounted. Re-syncs local state from fresh props (so an
-  // edited stay date correctly resets to "not yet checked" instead of
-  // keeping a stale live result) and prunes any selected slug that dropped
-  // out of the new candidates (e.g. party size now exceeds its maxGuests) —
-  // otherwise it'd silently vanish from the list while its slug lingered in
-  // `selected`, inflating the share count and permanently occupying one of
-  // the 7 selection slots. Adjusted during render (React's documented
-  // pattern for this) rather than in an effect, so there's no extra render
-  // flash of the stale state before it's pruned.
-  const [prevInitialMatches, setPrevInitialMatches] = useState(initialMatches);
-  if (initialMatches !== prevInitialMatches) {
-    setPrevInitialMatches(initialMatches);
-    setMatches(initialMatches);
-    setAvailabilityCheck(initialAvailabilityCheck);
-    const validSlugs = new Set(initialMatches.map((m) => m.slug));
-    setSelected((prev) => {
-      const next = new Set([...prev].filter((slug) => validSlugs.has(slug)));
-      return next.size === prev.size ? prev : next;
-    });
-  }
-
-  /** Called once a search resolves — updates the shared matches/
-   *  availabilityCheck, and auto-picks the best verified-and-available match
-   *  if staff haven't manually selected anything yet (mirrors the intent of
-   *  the `selected` initializer above, which can't fire until real data
-   *  exists).
-   *
-   *  The search bar is now always editable and re-runnable (previously dates
-   *  were a one-time entry) — so a staff member can select properties, then
-   *  change criteria and search again, getting back a genuinely different
-   *  candidate set. Silently keeping stale slugs in `selected` would leave
-   *  the Share column computing an empty message and quietly disabling
-   *  "Open in WhatsApp"/"Copy Message" with zero explanation (reported
-   *  2026-12-30 as "nothing opens at all"). Pruned here, with a toast only
-   *  when something staff had actually chosen just got dropped — never
-   *  silent. */
-  function onAvailabilityChecked(result: MatchingPropertiesResult) {
-    setMatches(result.matches);
-    setAvailabilityCheck(result.availabilityCheck);
-    const validSlugs = new Set(result.matches.map((m) => m.slug));
-    setSelected((prev) => {
-      const next = new Set([...prev].filter((slug) => validSlugs.has(slug)));
-      if (prev.size > 0 && next.size < prev.size) {
-        toast.error("Your previous selection no longer matches this search — please re-select properties to share.");
-        return next;
-      }
-      if (next.size > 0) return next;
-      const bestMatch = result.matches.find((m) => m.liveVerified && m.liveStatus === "available");
-      return bestMatch ? new Set([bestMatch.slug]) : next;
-    });
-  }
-
-  const selectedMatches = matches.filter((m) => selected.has(m.slug));
-
-  // Staff's own quote per property, keyed by slug — lifted up from the
-  // Matching Properties column so the Share-with-Guest column (which needs
-  // to read it to build the live message) and the property list (which
-  // needs to edit it) both see the same state.
-  const [priceOverrides, setPriceOverrides] = useState<Record<string, string>>({});
+  // TimelineCard's quick-reply placeholder-fill and AiAssistantCard's
+  // property context used to read a shared "selected" set owned by the old
+  // site-villa Matching Properties card. That card was rebuilt onto the
+  // Desk-wide Availability search (AvailabilitySearchCard below), which
+  // tracks its own selection scoped to AvailabilitySearchResult, not these
+  // PropertyMatch site-villa slugs — so there's no longer a cross-card
+  // "selected property" to share, deliberately (not a bug). The two
+  // consumers fall back to their original no-selection behavior: Timeline
+  // just never gets a property to fill `{property_name}`/`{price}` with,
+  // and AI Assistant sees the site's list-price candidates.
+  const selectedMatches: PropertyMatch[] = [];
 
   return (
     <div>
@@ -219,39 +160,24 @@ export function LeadDetailView({
         </div>
       </header>
 
-      {/* Primary workspace — the core open → understand → match → quote →
-          share loop: Guest Details full-width on top, then Matching
-          Properties/Share with Guest side by side below it (and stacked,
-          same order, below lg). One shared card throughout — a thin rule
-          between sections rather than separate bordered boxes, so it reads
-          as a single workspace instead of stacked apps. */}
+      {/* Primary workspace — Guest Details full-width on top, then the
+          Desk-wide Availability search (search bar → results → Share with
+          Guest, all one column) below it — matches /admin/availability's
+          own search exactly, per direct request, with the share step added
+          underneath since that page has no lead to share with. */}
       <div className="mt-6 overflow-hidden rounded-2xl border border-[hsl(38_18%_88%)] bg-white">
         <div className="border-b border-[hsl(38_18%_90%)]">
           <GuestDetailsCard lead={lead} accounts={accounts} />
         </div>
-        <div className="grid grid-cols-1 divide-y divide-[hsl(38_18%_90%)] lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:divide-x lg:divide-y-0">
-          <PropertyMatchingCard
-            leadId={lead.id}
-            lead={lead}
-            matches={matches}
-            availabilityCheck={availabilityCheck}
-            onAvailabilityChecked={onAvailabilityChecked}
-            selected={selected}
-            setSelected={setSelected}
-            priceOverrides={priceOverrides}
-            setPriceOverrides={setPriceOverrides}
-          />
-          <ShareWithGuestCard
-            leadId={lead.id}
-            lead={lead}
-            matches={matches}
-            selected={selected}
-            setSelected={setSelected}
-            priceOverrides={priceOverrides}
-            setPriceOverrides={setPriceOverrides}
-            savedReplies={savedReplies}
-          />
-        </div>
+        <AvailabilitySearchCard
+          leadId={lead.id}
+          lead={lead}
+          configured={availabilityConfigured}
+          propertyTypes={availabilityPropertyTypes}
+          locations={availabilityLocations}
+          websiteSlugById={websiteSlugById}
+          savedReplies={savedReplies}
+        />
       </div>
 
       {/* Secondary workspace — Follow-ups, Activity & Notes, AI Assistant.
@@ -283,7 +209,7 @@ export function LeadDetailView({
           <AiAssistantCard
             leadId={lead.id}
             lead={lead}
-            matches={selectedMatches.length > 0 ? selectedMatches : matches}
+            matches={initialMatches}
             drafts={aiDrafts}
           />
         }
@@ -872,395 +798,126 @@ function formatDateDisplay(s: string): string {
   return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 }
 
-function PropertyMatchingCard({
+const AVAILABILITY_STATUS_LABEL: Record<AvailabilitySearchResult["status"], string> = {
+  available: "Available",
+  unavailable: "Unavailable",
+  unknown: "Needs manual check",
+};
+
+function AvailabilitySearchCard({
   leadId,
   lead,
-  matches,
-  availabilityCheck,
-  onAvailabilityChecked,
-  selected,
-  setSelected,
-  priceOverrides,
-  setPriceOverrides,
+  configured,
+  propertyTypes,
+  locations,
+  websiteSlugById,
+  savedReplies,
 }: {
   leadId: string;
   lead: LeadRow;
-  matches: PropertyMatch[];
-  availabilityCheck: AvailabilityCheckStatus;
-  onAvailabilityChecked: (result: MatchingPropertiesResult) => void;
-  selected: Set<string>;
-  setSelected: Dispatch<SetStateAction<Set<string>>>;
-  priceOverrides: Record<string, string>;
-  setPriceOverrides: Dispatch<SetStateAction<Record<string, string>>>;
+  configured: boolean;
+  propertyTypes: string[];
+  locations: string[];
+  websiteSlugById: Record<number, string>;
+  savedReplies: SavedReplyRow[];
 }) {
-  function toggle(slug: string) {
-    setSelected((prev) => {
+  // Search bar — deliberately mirrors /admin/availability's own search bar
+  // exactly (same fields, same BHK/location taxonomy pulled from the Desk
+  // itself, same required-property-type gate) rather than the site's own
+  // villa/apartment/hotel/hostel enum, per direct request: staff want this
+  // to search the same way, and see the same results, as that page.
+  const [checkIn, setCheckIn] = useState(lead.checkIn ?? "");
+  const [checkOut, setCheckOut] = useState(lead.checkOut ?? "");
+  const [datesOpen, setDatesOpen] = useState(false);
+  const [adults, setAdults] = useState(lead.adultsCount ?? 2);
+  const [children, setChildren] = useState(lead.childrenCount ?? 0);
+  const [selectedTypes, setSelectedTypes] = useState<string[]>([]);
+  const [typeMenuOpen, setTypeMenuOpen] = useState(false);
+  const [selectedLocations, setSelectedLocations] = useState<string[]>([]);
+  const [locationMenuOpen, setLocationMenuOpen] = useState(false);
+
+  const dateRange: DateRange = { from: isoToDate(checkIn), to: isoToDate(checkOut) };
+  const nights = (() => {
+    const diff = (new Date(checkOut).getTime() - new Date(checkIn).getTime()) / 86400000;
+    return Number.isFinite(diff) && diff > 0 ? diff : 0;
+  })();
+
+  function toggleType(type: string) {
+    setSelectedTypes((prev) => (prev.includes(type) ? prev.filter((t) => t !== type) : [...prev, type]));
+  }
+  function toggleLocation(loc: string) {
+    setSelectedLocations((prev) => (prev.includes(loc) ? prev.filter((l) => l !== loc) : [...prev, loc]));
+  }
+
+  const [results, setResults] = useState<AvailabilitySearchResult[] | null>(null);
+  const [searched, setSearched] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [searchError, setSearchError] = useState("");
+
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [priceOverrides, setPriceOverrides] = useState<Record<string, string>>({});
+  const [expandedOverrides, setExpandedOverrides] = useState<Set<number>>(new Set());
+
+  function toggleSelect(id: number) {
+    setSelectedIds((prev) => {
       const next = new Set(prev);
-      if (next.has(slug)) next.delete(slug);
-      else if (next.size < 7) next.add(slug);
+      if (next.has(id)) next.delete(id);
+      else if (next.size < 7) next.add(id);
       else toast.error("You can share at most 7 properties at once");
       return next;
     });
   }
 
-  // Reveals the custom-price input only once asked for, per property — most
-  // shares never use it, so an empty box on every selected row was just
-  // clutter. A slug that already has a saved value stays expanded so an
-  // existing quote is never hidden.
-  const [expandedOverrides, setExpandedOverrides] = useState<Set<string>>(new Set());
-
-  // Staff explicitly asked not to show any price — verified or unverified
-  // list price — until the guest's dates and party size are actually on
-  // file, so a price never gets quoted (even informally, even by staff
-  // glancing at this list) before that's captured.
-  const hasDatesAndGuests = !!(lead.checkIn && lead.checkOut && (lead.adultsCount ?? 0) > 0);
-
-  // Staff explicitly asked not to show any property at all — not even an
-  // unverified placeholder row — unless a search genuinely succeeded. A
-  // timeout/error used to still reveal the stale list-price fallback, which
-  // (once the Desk's real-world latency made almost every real search time
-  // out) looked indistinguishable from "properties just showing up." Staff
-  // can still deliberately opt into that same fallback via "Show anyway".
-  const hasSucceeded = availabilityCheck === "ok";
-  const [showAnyway, setShowAnyway] = useState(false);
-  const revealList = hasSucceeded || showAnyway;
-
-  // The live Airbnb lookup behind this can take up to
-  // QUERY_DETAIL_SEARCH_TIMEOUT_MS (raised from an original 8s after real
-  // production use showed the Desk commonly takes longer than that) —
-  // explicit, staff-triggered, never automatic on page load, so a query
-  // that's only being glanced at never makes the Desk do a live search. The
-  // elapsed-seconds label and the completion toast exist so a real wait
-  // reads as "still working," not "frozen."
-  const [checking, setChecking] = useState(false);
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  function checkAvailability() {
-    setChecking(true);
-    setElapsedSeconds(0);
-    const startedAt = Date.now();
-    const tick = setInterval(() => setElapsedSeconds(Math.floor((Date.now() - startedAt) / 1000)), 1000);
-    fetch(`/api/admin/queries/${leadId}/live-availability`)
-      .then((res) => res.json())
-      .then((data: MatchingPropertiesResult) => {
-        onAvailabilityChecked(data);
-        toast[data.availabilityCheck === "ok" ? "success" : "error"](
-          data.availabilityCheck === "ok" ? "Live pricing updated" : "Couldn't verify live pricing — search timed out or failed",
-        );
-      })
-      .catch(() => {
-        onAvailabilityChecked({ matches, availabilityCheck: "error" });
-        toast.error("Couldn't verify live pricing — search timed out or failed");
-      })
-      .finally(() => {
-        clearInterval(tick);
-        setChecking(false);
+  async function handleSearch() {
+    if (nights === 0 || selectedTypes.length === 0) return;
+    setLoading(true);
+    setSearchError("");
+    try {
+      const res = await fetch("/api/admin/availability", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ checkIn, checkOut, adults, children, propertyTypes: selectedTypes, locations: selectedLocations }),
       });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Search failed");
+      setResults(data.results);
+      setSearched(true);
+      // A fresh search always starts from a clean selection — carrying over
+      // a selection across genuinely different search criteria is exactly
+      // what silently broke "Open in WhatsApp" before (reported
+      // 2026-12-30), so this just never lets that state exist.
+      setSelectedIds(new Set());
+      setPriceOverrides({});
+    } catch (err) {
+      setSearchError(err instanceof Error ? err.message : "Something went wrong");
+    } finally {
+      setLoading(false);
+    }
   }
 
-  // One persistent search form — replaces the old split between a no-dates
-  // quick form and a bare "Check availability" button for a dated lead.
-  // Pre-filled from whatever's already saved on the lead, editable every
-  // time, so staff always have full manual control over exactly what's
-  // being searched (dates, adults, children, property type, location)
-  // instead of relying on whatever Guest Details happened to have saved.
-  const [pending, startCriteria] = useTransition();
-  const [searchCheckIn, setSearchCheckIn] = useState(lead.checkIn ?? "");
-  const [searchCheckOut, setSearchCheckOut] = useState(lead.checkOut ?? "");
-  const [datesOpen, setDatesOpen] = useState(false);
-  const [searchAdults, setSearchAdults] = useState(String(lead.adultsCount ?? 1));
-  const [searchChildren, setSearchChildren] = useState(String(lead.childrenCount ?? 0));
-  const [searchPropertyType, setSearchPropertyType] = useState<string | undefined>(lead.propertyType ?? undefined);
-  const [searchLocation, setSearchLocation] = useState(lead.preferredLocation ?? "");
+  const selectedResults = (results ?? []).filter((r) => selectedIds.has(r.property.id));
 
-  const dateRange: DateRange = { from: isoToDate(searchCheckIn), to: isoToDate(searchCheckOut) };
-
-  function runSearch() {
-    if (!searchCheckIn || !searchCheckOut) {
-      toast.error("Pick both check-in and check-out dates");
-      return;
-    }
-    if (searchCheckOut <= searchCheckIn) {
-      toast.error("Check-out must be after check-in");
-      return;
-    }
-    startCriteria(async () => {
-      const res = await updateLeadCriteriaAction({
-        id: leadId,
-        checkIn: searchCheckIn,
-        checkOut: searchCheckOut,
-        adultsCount: Number(searchAdults) || 1,
-        childrenCount: Number(searchChildren) || 0,
-        preferredLocation: searchLocation.trim() || undefined,
-        propertyType: searchPropertyType || undefined,
-      });
-      if (!res.ok) {
-        toast.error(res.error ?? "Could not save search criteria");
-        return;
-      }
-      setShowAnyway(false);
-      checkAvailability();
-    });
-  }
-
-  return (
-    <section className="min-w-0 p-5">
-      <h2 className="font-display text-base">Matching Properties</h2>
-      <p className="mt-1 text-[11px] text-[#8A8072]">
-        From the site&apos;s own listings. Prices marked &ldquo;not verified&rdquo; are list price only — never a live quote.
-      </p>
-
-      {/* Laid out to match /admin/availability's own search bar exactly
-          (same field order, labels, grid) per direct request — this is a
-          per-lead version of that page's search, not a different design. */}
-      <div className="mt-3 grid grid-cols-2 items-end gap-3 rounded-2xl border border-border bg-card p-4 sm:grid-cols-3 lg:grid-cols-6">
-        <div className="col-span-2">
-          <label className="mb-1 block text-xs font-medium text-muted-foreground">Dates</label>
-          <Popover open={datesOpen} onOpenChange={setDatesOpen}>
-            <PopoverTrigger
-              render={
-                <button
-                  type="button"
-                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-left text-sm"
-                >
-                  {searchCheckIn && searchCheckOut ? (
-                    <span>
-                      {formatDateDisplay(searchCheckIn)} <span className="text-muted-foreground">→</span> {formatDateDisplay(searchCheckOut)}
-                    </span>
-                  ) : (
-                    <span className="text-muted-foreground">Select check-in and check-out</span>
-                  )}
-                </button>
-              }
-            />
-            {/* Portal-rendered (base-ui Popover) — not a hand-rolled absolute
-                div — so it always floats above the rest of this form instead
-                of risking a local stacking-context bug where sibling fields
-                paint over it (reported 2026-12-30, the original hand-rolled
-                version did exactly that). */}
-            <PopoverContent className="w-fit p-3" align="start">
-              <DayPicker
-                mode="range"
-                numberOfMonths={1}
-                resetOnSelect
-                defaultMonth={dateRange.from ?? new Date()}
-                selected={dateRange}
-                onSelect={(next) => {
-                  if (!next) return;
-                  setSearchCheckIn(next.from ? dateToISO(next.from) : "");
-                  setSearchCheckOut(next.to ? dateToISO(next.to) : "");
-                  if (next.from && next.to) setDatesOpen(false);
-                }}
-                disabled={{ before: new Date(new Date().setHours(0, 0, 0, 0)) }}
-                style={
-                  { "--rdp-accent-color": "#5D7050", "--rdp-day-width": "38px", "--rdp-day-height": "38px" } as React.CSSProperties
-                }
-              />
-              <div className="mt-2 flex justify-end">
-                <Button type="button" size="sm" onClick={() => setDatesOpen(false)}>
-                  Done
-                </Button>
-              </div>
-            </PopoverContent>
-          </Popover>
-        </div>
-
-        <div>
-          <label className="mb-1 block text-xs font-medium text-muted-foreground">Adults</label>
-          <Input value={searchAdults} onChange={(e) => setSearchAdults(e.target.value)} type="number" min={1} />
-        </div>
-        <div>
-          <label className="mb-1 block text-xs font-medium text-muted-foreground">Children</label>
-          <Input value={searchChildren} onChange={(e) => setSearchChildren(e.target.value)} type="number" min={0} />
-        </div>
-
-        <div>
-          <label className="mb-1 block text-xs font-medium text-muted-foreground">Property type</label>
-          <Select value={searchPropertyType} onValueChange={(v) => setSearchPropertyType(v ?? undefined)}>
-            <SelectTrigger className="w-full">
-              <SelectValue placeholder="Any type">
-                {(v: string | null) => (v ? v[0].toUpperCase() + v.slice(1) : "Any type")}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {PROPERTY_TYPES.map((t) => (
-                <SelectItem key={t} value={t}>
-                  {t[0].toUpperCase() + t.slice(1)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div>
-          <label className="mb-1 block text-xs font-medium text-muted-foreground">Location</label>
-          <Input
-            value={searchLocation}
-            onChange={(e) => setSearchLocation(e.target.value)}
-            placeholder="Any location"
-          />
-        </div>
-
-        <div className="col-span-2 sm:col-span-3 lg:col-span-6">
-          <Button type="button" onClick={runSearch} disabled={pending || checking}>
-            {pending ? "Saving…" : checking ? `Searching… ${elapsedSeconds}s` : "Search availability"}
-          </Button>
-        </div>
-      </div>
-
-      {matches.length > 0 && availabilityCheck === "not_configured" && (
-        <p className="mt-3 rounded-lg border border-[#E3B0AC] bg-[#F9E3E1] px-3 py-2 text-left text-[11px] text-[#8A3C37]">
-          Live availability isn&apos;t configured on this server — a search can&apos;t be run right now.
-        </p>
-      )}
-
-      {matches.length > 0 && availabilityCheck === "error" && !showAnyway && (
-        <div className="mt-3 rounded-lg border border-[#E3B0AC] bg-[#F9E3E1] px-3 py-2 text-left text-[11px] text-[#8A3C37]">
-          <p>Couldn&apos;t verify live pricing — the search timed out or failed. Don&apos;t rely on availability until a search succeeds.</p>
-          <div className="mt-2 flex gap-4">
-            <button type="button" onClick={checkAvailability} disabled={checking} className="underline hover:text-[#5a2b27]">
-              {checking ? `Trying again… ${elapsedSeconds}s` : "Try again"}
-            </button>
-            <button type="button" onClick={() => setShowAnyway(true)} className="underline hover:text-[#5a2b27]">
-              Show list prices anyway
-            </button>
-          </div>
-        </div>
-      )}
-
-      {!revealList && availabilityCheck !== "error" && availabilityCheck !== "not_configured" && (
-        <p className="mt-4 text-xs text-[#8A8072]">Fill in the dates above and search to see matching properties.</p>
-      )}
-
-      {revealList && (
-      <ul className="mt-3 space-y-2">
-        {matches.length === 0 && <li className="text-xs text-[#8A8072]">No matching properties for these requirements yet.</li>}
-        {matches.map((m) => (
-          <li key={m.slug} className="flex items-start gap-2.5 rounded-lg border border-[hsl(38_18%_90%)] px-3 py-2.5">
-            <input
-              type="checkbox"
-              checked={selected.has(m.slug)}
-              onChange={() => toggle(m.slug)}
-              className="mt-1 h-4 w-4 shrink-0 rounded border-border"
-            />
-            {m.imageUrl && (
-              // eslint-disable-next-line @next/next/no-img-element -- small thumbnail inside a dense list row, not worth next/image's overhead here
-              <img src={m.imageUrl} alt="" className="mt-0.5 h-12 w-12 shrink-0 rounded-md object-cover" />
-            )}
-            <div className="min-w-0 flex-1">
-              <div className="flex items-start justify-between gap-2">
-                <p className="truncate text-xs font-medium text-[#2A2A2A]">{m.name}</p>
-                <span className="flex shrink-0 items-center gap-2">
-                  {m.brochureUrl && (
-                    <a
-                      href={m.brochureUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-[#8A8072] hover:text-[#4A4235]"
-                      aria-label={`Open ${m.name}'s brochure PDF`}
-                      title="Brochure PDF available"
-                    >
-                      <FileText className="h-3.5 w-3.5" />
-                    </a>
-                  )}
-                  <a
-                    href={m.propertyUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-[#8A8072] hover:text-[#4A4235]"
-                    aria-label={`Open ${m.name}`}
-                  >
-                    <ExternalLink className="h-3.5 w-3.5" />
-                  </a>
-                </span>
-              </div>
-              <p className="text-[11px] text-[#8A8072]">
-                {[m.city, m.state].filter(Boolean).join(", ")} · {m.bedrooms} BHK · up to {m.maxGuests} guests
-                {m.hasPrivatePool ? " · private pool" : ""}
-              </p>
-              <p className="admin-numeric mt-0.5 text-[11px]">
-                {!hasDatesAndGuests ? (
-                  <span className="text-[#8A8072]">Set dates &amp; guest count to see pricing</span>
-                ) : m.liveVerified ? (
-                  <span className="text-[#3E6B4C]">
-                    {m.liveNightlyPrice != null ? `₹${Math.round(m.liveNightlyPrice).toLocaleString("en-IN")}/night` : "price pending"} · {m.liveStatus}
-                  </span>
-                ) : (
-                  <span className="text-[#B36B1E]">from ₹{Math.round(m.listPricePerNight).toLocaleString("en-IN")}/night · not verified</span>
-                )}
-              </p>
-              {selected.has(m.slug) && hasDatesAndGuests &&
-                (expandedOverrides.has(m.slug) || priceOverrides[m.slug] ? (
-                  <Input
-                    autoFocus={expandedOverrides.has(m.slug) && !priceOverrides[m.slug]}
-                    value={priceOverrides[m.slug] ?? ""}
-                    onChange={(e) => setPriceOverrides((prev) => ({ ...prev, [m.slug]: e.target.value }))}
-                    type="number"
-                    min={0}
-                    placeholder="Your quote for this guest (₹/night)"
-                    className="mt-1.5 h-7 bg-white text-[11px]"
-                  />
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setExpandedOverrides((prev) => new Set(prev).add(m.slug))}
-                    className="mt-1 text-[11px] text-[#8A8072] underline hover:text-[#4A4235]"
-                  >
-                    + Add custom price
-                  </button>
-                ))}
-            </div>
-          </li>
-        ))}
-      </ul>
-      )}
-    </section>
-  );
-}
-
-function ShareWithGuestCard({
-  leadId,
-  lead,
-  matches,
-  selected,
-  setSelected,
-  priceOverrides,
-  setPriceOverrides,
-  savedReplies,
-}: {
-  leadId: string;
-  lead: LeadRow;
-  matches: PropertyMatch[];
-  selected: Set<string>;
-  setSelected: Dispatch<SetStateAction<Set<string>>>;
-  priceOverrides: Record<string, string>;
-  setPriceOverrides: Dispatch<SetStateAction<Record<string, string>>>;
-  savedReplies: SavedReplyRow[];
-}) {
-  const [pending, start] = useTransition();
   const [quickReplyId, setQuickReplyId] = useState<string | undefined>(undefined);
-
-  const selectedMatches = matches.filter((m) => selected.has(m.slug));
   const quickReply = savedReplies.find((r) => r.id === quickReplyId);
-  const customNote = quickReply ? renderQuickReplyBody(quickReply, lead, selectedMatches[0]) : undefined;
+  const customNote = quickReply ? renderQuickReplyBody(quickReply, lead, undefined) : undefined;
 
   const overridesForMessage: Record<string, number> = {};
-  for (const [slug, raw] of Object.entries(priceOverrides)) {
-    if (selected.has(slug) && raw.trim()) {
+  for (const [id, raw] of Object.entries(priceOverrides)) {
+    if (selectedIds.has(Number(id)) && raw.trim()) {
       const n = Number(raw);
-      if (Number.isFinite(n) && n >= 0) overridesForMessage[slug] = n;
+      if (Number.isFinite(n) && n >= 0) overridesForMessage[id] = n;
     }
   }
+  const selectedForMessage = selectedResults.map((r) => ({
+    result: r,
+    websiteUrl: websiteSlugById[r.property.id] ? `/villas/${websiteSlugById[r.property.id]}` : undefined,
+  }));
   const computedMessage =
-    selectedMatches.length > 0
-      ? buildPropertySharingMessage(lead, selectedMatches, { customNote, priceOverrides: overridesForMessage })
+    selectedResults.length > 0
+      ? buildAvailabilityShareMessage(lead, selectedForMessage, { customNote, priceOverrides: overridesForMessage })
       : "";
 
-  // Live-updates as selection/overrides/opening-note change — but once
-  // staff types into the textarea below, stop overwriting it (same
-  // philosophy already applied server-side at shareSelectedPropertiesAction:
-  // an edited message is logged verbatim, never silently regenerated out
-  // from under a staff edit). Adjusted during render, same documented
-  // pattern already used elsewhere on this page (e.g. LeadDetailView's
-  // `selected` pruning), rather than an effect.
+  // Same "don't clobber a staff edit" pattern used throughout this page.
   const [prevComputed, setPrevComputed] = useState(computedMessage);
   const [messageText, setMessageText] = useState(computedMessage);
   const [dirty, setDirty] = useState(false);
@@ -1268,27 +925,25 @@ function ShareWithGuestCard({
     setPrevComputed(computedMessage);
     if (!dirty) setMessageText(computedMessage);
   }
-
   function resetToComputed() {
     setMessageText(computedMessage);
     setDirty(false);
   }
 
-  /** Logs the (possibly staff-edited) message as sent, then resets the
-   *  shared selection state — the one step both "Copy Message" and "Open in
-   *  WhatsApp" share, since the only thing that differs between them is how
-   *  the text actually reaches the guest. */
+  const [pending, start] = useTransition();
+
   function logShareAndReset(onLogged: (message: string) => void, channel?: "whatsapp") {
-    if (!messageText.trim() || selected.size === 0) return;
+    if (!messageText.trim() || selectedIds.size === 0) return;
     const message = messageText;
+    const count = selectedIds.size;
     start(async () => {
-      const res = await shareSelectedPropertiesAction({ leadId, slugs: [...selected], message, channel });
+      const res = await shareAvailabilitySelectionAction({ leadId, message, propertyCount: count, channel });
       if (!res.ok) {
         toast.error(res.error ?? "Could not share");
         return;
       }
       onLogged(message);
-      setSelected(new Set());
+      setSelectedIds(new Set());
       setPriceOverrides({});
       setQuickReplyId(undefined);
       setDirty(false);
@@ -1304,21 +959,9 @@ function ShareWithGuestCard({
     });
   }
 
-  /** Opens WhatsApp with the guest's chat already showing this exact text in
-   *  the compose box — staff still has to tap Send themselves inside
-   *  WhatsApp (never sent via any API), but there's no more copy/switch-
-   *  app/paste. Falls back to the clipboard-copy flow when the lead has no
-   *  usable phone number rather than silently doing nothing.
-   *
-   *  The tab is opened HERE, synchronously, in direct response to the click
-   *  — not inside logShareAndReset's async callback. Browsers only block a
-   *  window.open() that happens *after* an await (exactly what the old code
-   *  did, waiting on the share-logging server action first), since that no
-   *  longer looks like a direct response to the user's click. Opening a
-   *  blank tab now and redirecting it once the share is actually logged
-   *  sidesteps that entirely — redirecting an already-open tab is never
-   *  blocked. (Deliberately omits `noopener` so this reference survives;
-   *  `noreferrer` alone still keeps our URL out of wa.me's referer header.) */
+  /** Same popup-safe pattern already proven in this file: open a blank tab
+   *  synchronously, in direct response to the click, then redirect it once
+   *  the share is actually logged — never after an await. */
   function openInWhatsApp() {
     const phone = lead.phoneNormalized || lead.phone.replace(/\D/g, "");
     if (!phone) {
@@ -1331,96 +974,355 @@ function ShareWithGuestCard({
       if (tab) {
         tab.location.href = url;
       } else {
-        // The synchronous open itself got blocked (rare) — still try, as a
-        // same-tick response to this callback.
         window.open(url, "_blank", "noreferrer");
       }
       toast.success("Opened in WhatsApp — tap Send there to deliver it.");
     }, "whatsapp");
   }
 
-  // One-line summary ("3 properties · ₹18,000–65,000/night") so staff can
-  // confirm what's about to be sent without reading the full message below —
-  // a custom quote always wins over list/live price, same rule the message
-  // itself follows.
-  const effectivePrices = selectedMatches.map(
-    (m) => overridesForMessage[m.slug] ?? (m.liveVerified && m.liveNightlyPrice != null ? m.liveNightlyPrice : m.listPricePerNight),
-  );
+  const effectivePrices = selectedResults
+    .map((r) => overridesForMessage[String(r.property.id)] ?? r.nightlyPrice)
+    .filter((p): p is number => p != null);
   const minPrice = effectivePrices.length > 0 ? Math.min(...effectivePrices) : 0;
   const maxPrice = effectivePrices.length > 0 ? Math.max(...effectivePrices) : 0;
   const priceRange =
-    minPrice === maxPrice
-      ? `₹${Math.round(minPrice).toLocaleString("en-IN")}/night`
-      : `₹${Math.round(minPrice).toLocaleString("en-IN")}–${Math.round(maxPrice).toLocaleString("en-IN")}/night`;
-  const hasDatesAndGuests = !!(lead.checkIn && lead.checkOut && (lead.adultsCount ?? 0) > 0);
+    effectivePrices.length === 0
+      ? ""
+      : minPrice === maxPrice
+        ? `₹${Math.round(minPrice).toLocaleString("en-IN")}/night`
+        : `₹${Math.round(minPrice).toLocaleString("en-IN")}–${Math.round(maxPrice).toLocaleString("en-IN")}/night`;
 
   return (
-    <section className="min-w-0 p-5">
-      <h2 className="font-display text-base">Share with Guest</h2>
+    <section className="p-5">
+      <h2 className="font-display text-base">Matching Properties</h2>
+      <p className="mt-1 text-[11px] text-[#8A8072]">
+        Search every Airbnb-listed property at once for live availability and pricing — same data as the
+        Availability &amp; Pricing tool.
+      </p>
 
-      {selectedMatches.length === 0 ? (
-        <p className="mt-3 text-xs text-[#8A8072]">Select properties from the middle column to build a message.</p>
+      {!configured ? (
+        <p className="mt-3 rounded-lg border border-[#E3B0AC] bg-[#F9E3E1] px-3 py-2 text-left text-[11px] text-[#8A3C37]">
+          Live availability isn&apos;t configured on this server — a search can&apos;t be run right now.
+        </p>
       ) : (
         <>
-          <p className="mt-1 text-[11px] text-[#8A8072]">
-            {selectedMatches.length} {selectedMatches.length === 1 ? "property" : "properties"}
-            {hasDatesAndGuests ? ` · ${priceRange}` : ""}
-          </p>
-          {savedReplies.length > 0 && (
-            <Select value={quickReplyId} onValueChange={(v) => setQuickReplyId(v ?? undefined)}>
-              <SelectTrigger className="mt-3 h-8 text-xs">
-                <SelectValue placeholder="Opening note from Quick Replies (optional)">
-                  {(v: string | null) => {
-                    const r = v ? savedReplies.find((r) => r.id === v) : undefined;
-                    return r ? `${QUICK_REPLY_CATEGORY_LABEL[r.category]} — ${r.title}` : "Opening note from Quick Replies (optional)";
-                  }}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {savedReplies.map((r) => (
-                  <SelectItem key={r.id} value={r.id}>
-                    {QUICK_REPLY_CATEGORY_LABEL[r.category]} — {r.title}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          <div className="mt-3 grid grid-cols-2 items-end gap-3 rounded-2xl border border-border bg-card p-4 sm:grid-cols-3 lg:grid-cols-6">
+            <div className="col-span-2">
+              <label className="mb-1 block text-xs font-medium text-muted-foreground">Dates</label>
+              <Popover open={datesOpen} onOpenChange={setDatesOpen}>
+                <PopoverTrigger
+                  render={
+                    <button type="button" className="w-full rounded-md border border-border bg-background px-3 py-2 text-left text-sm">
+                      {checkIn && checkOut ? (
+                        <span>
+                          {formatDateDisplay(checkIn)} <span className="text-muted-foreground">→</span> {formatDateDisplay(checkOut)}
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">Select check-in and check-out</span>
+                      )}
+                    </button>
+                  }
+                />
+                <PopoverContent className="w-fit p-3" align="start">
+                  <DayPicker
+                    mode="range"
+                    numberOfMonths={1}
+                    resetOnSelect
+                    defaultMonth={dateRange.from ?? new Date()}
+                    selected={dateRange}
+                    onSelect={(next) => {
+                      if (!next) return;
+                      setCheckIn(next.from ? dateToISO(next.from) : "");
+                      setCheckOut(next.to ? dateToISO(next.to) : "");
+                      if (next.from && next.to) setDatesOpen(false);
+                    }}
+                    disabled={{ before: new Date(new Date().setHours(0, 0, 0, 0)) }}
+                    style={{ "--rdp-accent-color": "#5D7050", "--rdp-day-width": "38px", "--rdp-day-height": "38px" } as React.CSSProperties}
+                  />
+                  <div className="mt-2 flex justify-end">
+                    <Button type="button" size="sm" onClick={() => setDatesOpen(false)}>
+                      Done
+                    </Button>
+                  </div>
+                </PopoverContent>
+              </Popover>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted-foreground">Adults</label>
+              <Input type="number" min={1} value={adults} onChange={(e) => setAdults(Number(e.target.value))} />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted-foreground">Children</label>
+              <Input type="number" min={0} value={children} onChange={(e) => setChildren(Number(e.target.value))} />
+            </div>
+
+            <div className="relative">
+              <label className="mb-1 block text-xs font-medium text-muted-foreground">Property type</label>
+              <button
+                type="button"
+                onClick={() => setTypeMenuOpen((v) => !v)}
+                className="flex w-full items-center justify-between rounded-md border border-border bg-background px-3 py-2 text-left text-sm"
+              >
+                <span className="truncate">
+                  {selectedTypes.length === 0
+                    ? "No types selected"
+                    : selectedTypes.length === propertyTypes.length
+                      ? "All types"
+                      : selectedTypes.length <= 2
+                        ? selectedTypes.join(", ")
+                        : `${selectedTypes.length} types`}
+                </span>
+                <span className="ml-1 text-muted-foreground">▾</span>
+              </button>
+              {typeMenuOpen && (
+                <div className="absolute z-20 mt-1 w-48 rounded-md border border-border bg-card p-2 shadow-lg">
+                  <div className="mb-2 flex justify-between px-1 text-xs">
+                    <button type="button" onClick={() => setSelectedTypes(propertyTypes)} className="text-[#5D7050] hover:underline">
+                      Select all
+                    </button>
+                    <button type="button" onClick={() => setSelectedTypes([])} className="text-muted-foreground hover:underline">
+                      Clear
+                    </button>
+                  </div>
+                  <div className="max-h-56 overflow-y-auto">
+                    {propertyTypes.map((t) => (
+                      <label key={t} className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-muted/50">
+                        <input type="checkbox" checked={selectedTypes.includes(t)} onChange={() => toggleType(t)} />
+                        {t}
+                      </label>
+                    ))}
+                  </div>
+                  <Button type="button" size="sm" className="mt-2 w-full" onClick={() => setTypeMenuOpen(false)}>
+                    Done
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            <div className="relative">
+              <label className="mb-1 block text-xs font-medium text-muted-foreground">Location</label>
+              <button
+                type="button"
+                onClick={() => setLocationMenuOpen((v) => !v)}
+                className="flex w-full items-center justify-between rounded-md border border-border bg-background px-3 py-2 text-left text-sm"
+              >
+                <span className="truncate">
+                  {selectedLocations.length === 0
+                    ? "All locations"
+                    : selectedLocations.length === locations.length
+                      ? "All locations"
+                      : selectedLocations.length <= 2
+                        ? selectedLocations.map((l) => l.split(",")[0].trim()).join(", ")
+                        : `${selectedLocations.length} locations`}
+                </span>
+                <span className="ml-1 text-muted-foreground">▾</span>
+              </button>
+              {locationMenuOpen && (
+                <div className="absolute z-20 mt-1 w-56 rounded-md border border-border bg-card p-2 shadow-lg">
+                  <div className="mb-2 flex justify-between px-1 text-xs">
+                    <button type="button" onClick={() => setSelectedLocations(locations)} className="text-[#5D7050] hover:underline">
+                      Select all
+                    </button>
+                    <button type="button" onClick={() => setSelectedLocations([])} className="text-muted-foreground hover:underline">
+                      Clear
+                    </button>
+                  </div>
+                  <div className="max-h-56 overflow-y-auto">
+                    {locations.map((l) => (
+                      <label key={l} className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-muted/50">
+                        <input type="checkbox" checked={selectedLocations.includes(l)} onChange={() => toggleLocation(l)} />
+                        {l.split(",")[0].trim()}
+                      </label>
+                    ))}
+                  </div>
+                  <Button type="button" size="sm" className="mt-2 w-full" onClick={() => setLocationMenuOpen(false)}>
+                    Done
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            <div className="col-span-2 sm:col-span-3 lg:col-span-6">
+              <Button type="button" onClick={handleSearch} disabled={loading || nights === 0 || selectedTypes.length === 0}>
+                {loading ? "Searching…" : `Search (${nights} night${nights === 1 ? "" : "s"})`}
+              </Button>
+              {!loading && (nights === 0 || selectedTypes.length === 0) && (
+                <p className="mt-1.5 text-[11px] text-[#8A6B45]">
+                  {nights === 0 ? "Pick check-in and check-out dates" : "Select at least one property type to enable search"}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {searchError && (
+            <p className="mt-3 rounded-lg border border-[#E3B0AC] bg-[#F9E3E1] px-3 py-2 text-left text-[11px] text-[#8A3C37]">
+              {searchError}
+            </p>
           )}
 
-          <div className="mt-3 flex items-center justify-between">
-            <span className="text-[11px] font-medium text-[#4A4235]">Message Preview</span>
-            {dirty && (
-              <button type="button" onClick={resetToComputed} className="text-[11px] text-[#8A8072] underline hover:text-[#4A4235]">
-                Reset to computed message
-              </button>
-            )}
-          </div>
-          <Textarea
-            value={messageText}
-            onChange={(e) => {
-              setMessageText(e.target.value);
-              setDirty(true);
-            }}
-            rows={6}
-            className="mt-1.5 bg-[hsl(38_30%_97%)] text-xs"
-          />
+          {!searched && !searchError && (
+            <p className="mt-4 text-xs text-[#8A8072]">Select a property type and search to see matching properties.</p>
+          )}
 
-          <div className="sticky bottom-4 mt-3 grid gap-2 lg:static">
-            <Button
-              type="button"
-              size="sm"
-              className="bg-[#25D366] text-white shadow-lg hover:bg-[#1DA851] lg:shadow-none"
-              onClick={openInWhatsApp}
-              disabled={pending || !messageText.trim()}
-            >
-              {pending ? "Opening…" : "Open in WhatsApp"}
-            </Button>
-            <Button type="button" size="sm" variant="outline" onClick={copyMessage} disabled={pending || !messageText.trim()}>
-              {pending ? "Sharing…" : "Copy Message"}
-            </Button>
-          </div>
-          <p className="mt-2 text-center text-[10px] text-[#8A8072]">
-            Either way, you still tap Send yourself — nothing here is sent automatically.
-          </p>
+          {searched && results && (
+            <>
+              <ul className="mt-3 space-y-2">
+                {results.length === 0 && <li className="text-xs text-[#8A8072]">No properties matched this search.</li>}
+                {results.map((r) => {
+                  const p = r.property;
+                  const siteSlug = websiteSlugById[p.id];
+                  return (
+                    <li key={p.id} className="flex items-start gap-2.5 rounded-lg border border-[hsl(38_18%_90%)] px-3 py-2.5">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.has(p.id)}
+                        onChange={() => toggleSelect(p.id)}
+                        className="mt-1 h-4 w-4 shrink-0 rounded border-border"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="truncate text-xs font-medium text-[#2A2A2A]">
+                            {p.name} <span className="font-normal text-[#8A8072]">· {p.code}</span>
+                          </p>
+                          <span className="flex shrink-0 items-center gap-2">
+                            {siteSlug && (
+                              <a
+                                href={`/villas/${siteSlug}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-[#8A8072] hover:text-[#4A4235]"
+                                aria-label={`Open ${p.name} on the site`}
+                                title="View on site"
+                              >
+                                <FileText className="h-3.5 w-3.5" />
+                              </a>
+                            )}
+                            {p.airbnb_url && (
+                              <a
+                                href={p.airbnb_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-[#8A8072] hover:text-[#4A4235]"
+                                aria-label={`Open ${p.name}'s listing`}
+                              >
+                                <ExternalLink className="h-3.5 w-3.5" />
+                              </a>
+                            )}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[#8A8072]">
+                          {p.location ?? "—"} · {p.property_type} · up to {p.max_guests} guests
+                        </p>
+                        <p className="admin-numeric mt-0.5 text-[11px]">
+                          <span className={r.status === "available" ? "text-[#3E6B4C]" : "text-[#B36B1E]"}>
+                            {AVAILABILITY_STATUS_LABEL[r.status]}
+                          </span>
+                          {r.nightlyPrice != null && (
+                            <>
+                              {" · "}₹{Math.round(r.nightlyPrice).toLocaleString("en-IN")}/night
+                              {r.totalPrice != null && ` (₹${Math.round(r.totalPrice).toLocaleString("en-IN")} total)`}
+                            </>
+                          )}
+                        </p>
+                        {selectedIds.has(p.id) &&
+                          (expandedOverrides.has(p.id) || priceOverrides[String(p.id)] ? (
+                            <Input
+                              autoFocus={expandedOverrides.has(p.id) && !priceOverrides[String(p.id)]}
+                              value={priceOverrides[String(p.id)] ?? ""}
+                              onChange={(e) => setPriceOverrides((prev) => ({ ...prev, [String(p.id)]: e.target.value }))}
+                              type="number"
+                              min={0}
+                              placeholder="Your quote for this guest (₹/night)"
+                              className="mt-1.5 h-7 bg-white text-[11px]"
+                            />
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setExpandedOverrides((prev) => new Set(prev).add(p.id))}
+                              className="mt-1 text-[11px] text-[#8A8072] underline hover:text-[#4A4235]"
+                            >
+                              + Add custom price
+                            </button>
+                          ))}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+
+              {/* Share with Guest — sits directly under the search + results,
+                  one column, per direct request (not a separate side card). */}
+              <div className="mt-5 border-t border-[hsl(38_18%_90%)] pt-4">
+                <h3 className="font-display text-sm">Share with Guest</h3>
+                {selectedResults.length === 0 ? (
+                  <p className="mt-2 text-xs text-[#8A8072]">Select properties above to build a message.</p>
+                ) : (
+                  <>
+                    <p className="mt-1 text-[11px] text-[#8A8072]">
+                      {selectedResults.length} {selectedResults.length === 1 ? "property" : "properties"}
+                      {priceRange ? ` · ${priceRange}` : ""}
+                    </p>
+                    {savedReplies.length > 0 && (
+                      <Select value={quickReplyId} onValueChange={(v) => setQuickReplyId(v ?? undefined)}>
+                        <SelectTrigger className="mt-3 h-8 text-xs">
+                          <SelectValue placeholder="Opening note from Quick Replies (optional)">
+                            {(v: string | null) => {
+                              const r = v ? savedReplies.find((r) => r.id === v) : undefined;
+                              return r ? `${QUICK_REPLY_CATEGORY_LABEL[r.category]} — ${r.title}` : "Opening note from Quick Replies (optional)";
+                            }}
+                          </SelectValue>
+                        </SelectTrigger>
+                        <SelectContent>
+                          {savedReplies.map((r) => (
+                            <SelectItem key={r.id} value={r.id}>
+                              {QUICK_REPLY_CATEGORY_LABEL[r.category]} — {r.title}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+
+                    <div className="mt-3 flex items-center justify-between">
+                      <span className="text-[11px] font-medium text-[#4A4235]">Message Preview</span>
+                      {dirty && (
+                        <button type="button" onClick={resetToComputed} className="text-[11px] text-[#8A8072] underline hover:text-[#4A4235]">
+                          Reset to computed message
+                        </button>
+                      )}
+                    </div>
+                    <Textarea
+                      value={messageText}
+                      onChange={(e) => {
+                        setMessageText(e.target.value);
+                        setDirty(true);
+                      }}
+                      rows={6}
+                      className="mt-1.5 bg-[hsl(38_30%_97%)] text-xs"
+                    />
+
+                    <div className="mt-3 grid grid-cols-2 gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="bg-[#25D366] text-white hover:bg-[#1DA851]"
+                        onClick={openInWhatsApp}
+                        disabled={pending || !messageText.trim()}
+                      >
+                        {pending ? "Opening…" : "Open in WhatsApp"}
+                      </Button>
+                      <Button type="button" size="sm" variant="outline" onClick={copyMessage} disabled={pending || !messageText.trim()}>
+                        {pending ? "Sharing…" : "Copy Message"}
+                      </Button>
+                    </div>
+                    <p className="mt-2 text-center text-[10px] text-[#8A8072]">
+                      Either way, you still tap Send yourself — nothing here is sent automatically.
+                    </p>
+                  </>
+                )}
+              </div>
+            </>
+          )}
         </>
       )}
     </section>

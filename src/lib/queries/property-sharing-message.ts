@@ -8,6 +8,9 @@
  */
 import type { LeadRow } from "@/db/schema";
 import type { PropertyMatch } from "./property-matching";
+// Type-only import — elided at compile time, so none of availability-desk.ts's
+// server-only HTTP/secret-handling code ever reaches this client-safe file.
+import type { AvailabilitySearchResult } from "@/lib/data/availability-desk";
 
 const SHARE_DATE_FMT = new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 
@@ -102,6 +105,62 @@ export function buildPropertySharingMessage(
     lines.push(`   ${buildPriceAndAvailabilityLine(p, opts?.priceOverrides?.[p.slug])}`);
     lines.push(`   View & check availability: https://earthystays.com${p.propertyUrl}`);
     if (p.brochureUrl) lines.push(`   Property brochure (PDF): https://earthystays.com${p.brochureUrl}`);
+    if (i < selected.length - 1) lines.push("");
+  });
+
+  lines.push("");
+  lines.push("Let me know which one you'd like, or if you'd like to see more options!");
+  return lines.join("\n");
+}
+
+/** Same message shape as buildPropertySharingMessage, but for a selection
+ *  from the Desk-wide Availability search (AvailabilitySearchResult) rather
+ *  than the site's own villa candidates — these don't always have a site
+ *  page, so the link falls back to the Airbnb/Elivaas listing URL when
+ *  there's no matching earthystays.com page. Keyed by property id (not a
+ *  site slug, which may not exist) for price overrides. */
+export function buildAvailabilityShareMessage(
+  lead: LeadRow,
+  selected: { result: AvailabilitySearchResult; websiteUrl?: string }[],
+  opts?: { customNote?: string; priceOverrides?: Record<string, number> },
+): string {
+  const lines: string[] = [];
+  lines.push(`Hi ${lead.guestName}!`);
+  lines.push("");
+
+  const stayLine = buildStaySummaryLine(lead);
+  if (stayLine) {
+    lines.push(stayLine);
+    lines.push("");
+  }
+
+  if (opts?.customNote) {
+    lines.push(opts.customNote);
+    lines.push("");
+  }
+
+  lines.push(
+    `Here ${selected.length === 1 ? "is" : "are"} ${selected.length} ${selected.length === 1 ? "option" : "options"} matching your requirements:`,
+  );
+  lines.push("");
+
+  selected.forEach(({ result: r, websiteUrl }, i) => {
+    const p = r.property;
+    const override = opts?.priceOverrides?.[String(p.id)];
+    lines.push(`${i + 1}. ${p.name}${p.location ? ` — ${p.location}` : ""}`);
+    lines.push(`   ${p.property_type} · up to ${p.max_guests} guests`);
+    if (override != null) {
+      const status = r.status === "available" ? " — available for your dates" : " — please check availability for your dates";
+      lines.push(`   ${formatMoney(override)}/night${status}`);
+    } else if (r.nightlyPrice == null) {
+      lines.push("   price pending — please check availability for your dates");
+    } else {
+      const total = r.totalPrice != null ? ` (${formatMoney(r.totalPrice)} total)` : "";
+      const status = r.status === "available" ? "available for your dates" : "please check availability for your dates";
+      lines.push(`   ${formatMoney(r.nightlyPrice)}/night${total} — ${status}`);
+    }
+    const link = websiteUrl ? `https://earthystays.com${websiteUrl}` : p.airbnb_url;
+    if (link) lines.push(`   View & check availability: ${link}`);
     if (i < selected.length - 1) lines.push("");
   });
 

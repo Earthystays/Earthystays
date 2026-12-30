@@ -141,6 +141,19 @@ export const shareSelectedPropertiesSchema = previewShareMessageSchema.extend({
   channel: z.enum(LEAD_CHANNELS).optional(),
 });
 
+/** Logs a share built from the Desk-wide Availability search (not the site's
+ *  own villa candidates) — those results have no stable site slug to
+ *  re-validate server-side the way shareSelectedPropertiesSchema's flow
+ *  does, so this just logs the already-composed, staff-reviewed message
+ *  verbatim. `message` is required (there's no server-side recompute path
+ *  for this one, unlike the site-villa flow). */
+export const shareAvailabilitySelectionSchema = z.object({
+  leadId: z.string().uuid(),
+  message: z.string().trim().min(1),
+  propertyCount: z.number().int().min(1),
+  channel: z.enum(LEAD_CHANNELS).optional(),
+});
+
 export const AI_PROMPT_TEMPLATES = [
   "draft_reply",
   "identify_missing_info",

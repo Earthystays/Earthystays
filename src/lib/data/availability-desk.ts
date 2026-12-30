@@ -53,10 +53,22 @@ export function isAvailabilityDeskConfigured(): boolean {
 export async function fetchAvailabilityProperties(): Promise<AvailabilityProperty[]> {
   const cfg = config();
   if (!cfg) return [];
-  const res = await fetch(`${cfg.url}/api/service/properties`, {
-    headers: { "x-service-secret": cfg.secret },
-    cache: "no-store",
-  });
+  // A network-level failure (Desk unreachable, DNS, timeout) throws before
+  // `fetch` ever resolves to a response — unlike an HTTP error (caught by
+  // the `!res.ok` check below), that would otherwise crash every page that
+  // calls this (confirmed 2026-12-30: the query detail page now calls this
+  // on every load, so a Desk outage would have taken down all of Queries,
+  // not just the Availability page). Same "degrade to empty, never throw"
+  // contract as serviceFetch()/searchAvailability() elsewhere in this file.
+  let res: Response;
+  try {
+    res = await fetch(`${cfg.url}/api/service/properties`, {
+      headers: { "x-service-secret": cfg.secret },
+      cache: "no-store",
+    });
+  } catch {
+    return [];
+  }
   if (!res.ok) return [];
   const data = await res.json();
   return data.properties ?? [];

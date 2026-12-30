@@ -1,10 +1,9 @@
 /**
- * Seasonal decoration toggle. Flip `NEXT_PUBLIC_CHRISTMAS_THEME=off` in
- * .env.local (and on the VPS) to turn every festive decoration off without
- * touching code — nothing else in the site depends on this flag.
+ * Seasonal decoration toggle. Off by default. For next Christmas, set
+ * `NEXT_PUBLIC_CHRISTMAS_THEME=on` in the env file, then rebuild and restart.
  */
 export const CHRISTMAS_THEME_ENABLED =
-  process.env.NEXT_PUBLIC_CHRISTMAS_THEME !== "off";
+  process.env.NEXT_PUBLIC_CHRISTMAS_THEME === "on";
 
 export const CHRISTMAS_BANNER_TEXT =
   process.env.NEXT_PUBLIC_CHRISTMAS_BANNER_TEXT ??

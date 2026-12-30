@@ -876,18 +876,77 @@ function PropertyMatchingCard({
   // glancing at this list) before that's captured.
   const hasDatesAndGuests = !!(lead.checkIn && lead.checkOut && (lead.adultsCount ?? 0) > 0);
 
+  // Staff explicitly asked not to show any property at all — not even an
+  // unverified placeholder row — until an actual search has been run.
+  // "not_configured"/"not_checked"/"no_dates" are all pre-search states (the
+  // Check Availability button itself never even renders in the first one) —
+  // only "ok"/"error" are ever produced by a real, staff-triggered check.
+  const hasSearched = availabilityCheck === "ok" || availabilityCheck === "error";
+
   // The live Airbnb lookup behind this can take several seconds (capped at
   // 8s server-side) — explicit, staff-triggered, never automatic on page
   // load, so a query that's only being glanced at never makes the Desk do
-  // a live search.
+  // a live search. The elapsed-seconds label and the completion toast exist
+  // purely so an 8-second wait reads as "still working," not "frozen" —
+  // they don't and can't make the underlying Desk lookup itself any faster.
   const [checking, setChecking] = useState(false);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   function checkAvailability() {
     setChecking(true);
+    setElapsedSeconds(0);
+    const startedAt = Date.now();
+    const tick = setInterval(() => setElapsedSeconds(Math.floor((Date.now() - startedAt) / 1000)), 1000);
     fetch(`/api/admin/queries/${leadId}/live-availability`)
       .then((res) => res.json())
-      .then((data: MatchingPropertiesResult) => onAvailabilityChecked(data))
-      .catch(() => onAvailabilityChecked({ matches, availabilityCheck: "error" }))
-      .finally(() => setChecking(false));
+      .then((data: MatchingPropertiesResult) => {
+        onAvailabilityChecked(data);
+        toast[data.availabilityCheck === "ok" ? "success" : "error"](
+          data.availabilityCheck === "ok" ? "Live pricing updated" : "Couldn't verify live pricing — still showing list prices",
+        );
+      })
+      .catch(() => {
+        onAvailabilityChecked({ matches, availabilityCheck: "error" });
+        toast.error("Couldn't verify live pricing — still showing list prices");
+      })
+      .finally(() => {
+        clearInterval(tick);
+        setChecking(false);
+      });
+  }
+
+  // Quick inline dates+adults entry, so filling in what the guest told you
+  // and getting an availability answer is one step instead of two (open
+  // Guest Details' full edit form, save, then separately click Check
+  // Availability). Only shown pre-dates — once set, the full Guest Details
+  // form remains the place to change them later.
+  const [pending, startCriteria] = useTransition();
+  const [quickCheckIn, setQuickCheckIn] = useState("");
+  const [quickCheckOut, setQuickCheckOut] = useState("");
+  const [quickAdults, setQuickAdults] = useState("");
+  function saveAndCheck() {
+    if (!quickCheckIn || !quickCheckOut) {
+      toast.error("Set both check-in and check-out");
+      return;
+    }
+    if (quickCheckOut <= quickCheckIn) {
+      toast.error("Check-out must be after check-in");
+      return;
+    }
+    const adultsCount = quickAdults ? Number(quickAdults) : undefined;
+    startCriteria(async () => {
+      const res = await updateLeadCriteriaAction({
+        id: leadId,
+        checkIn: quickCheckIn,
+        checkOut: quickCheckOut,
+        adultsCount,
+      });
+      if (!res.ok) {
+        toast.error(res.error ?? "Could not save dates");
+        return;
+      }
+      toast.success("Saved — checking availability…");
+      checkAvailability();
+    });
   }
 
   return (
@@ -898,21 +957,43 @@ function PropertyMatchingCard({
       </p>
 
       {matches.length > 0 && (!lead.checkIn || !lead.checkOut) && (
-        <button
-          type="button"
-          onClick={() => {
-            document.getElementById("guest-details-card")?.scrollIntoView({ behavior: "smooth", block: "start" });
-            window.dispatchEvent(new Event("earthy:open-guest-details-edit"));
-          }}
-          className="mt-3 w-full rounded-lg border border-[hsl(38_30%_82%)] bg-[hsl(38_30%_95%)] px-3 py-2 text-left text-[11px] text-[#8A6B45] hover:bg-[hsl(38_30%_92%)]"
-        >
-          No stay dates set, so every price below is unverified list price. <span className="font-medium underline">Add dates ↑</span> to see live, confirmed pricing before you share.
-        </button>
+        <div className="mt-3 rounded-lg border border-[hsl(38_30%_82%)] bg-[hsl(38_30%_95%)] p-3">
+          <p className="text-[11px] text-[#8A6B45]">
+            No stay dates set yet — fill these in and search to see matching properties and pricing.
+          </p>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <label className="grid gap-1 text-[10px] text-[#8A6B45]">
+              Check-in
+              <Input value={quickCheckIn} onChange={(e) => setQuickCheckIn(e.target.value)} type="date" className="h-8 bg-white text-xs" />
+            </label>
+            <label className="grid gap-1 text-[10px] text-[#8A6B45]">
+              Check-out
+              <Input value={quickCheckOut} onChange={(e) => setQuickCheckOut(e.target.value)} type="date" className="h-8 bg-white text-xs" />
+            </label>
+          </div>
+          <Input
+            value={quickAdults}
+            onChange={(e) => setQuickAdults(e.target.value)}
+            type="number"
+            min={1}
+            placeholder="Adults"
+            className="mt-2 h-8 bg-white text-xs"
+          />
+          <Button type="button" size="sm" className="mt-2 w-full" onClick={saveAndCheck} disabled={pending || checking}>
+            {pending ? "Saving…" : checking ? `Checking… ${elapsedSeconds}s` : "Save & Check Availability"}
+          </Button>
+        </div>
       )}
 
-      {matches.length > 0 && (availabilityCheck === "not_configured" || availabilityCheck === "error") && (
+      {matches.length > 0 && availabilityCheck === "error" && (
         <p className="mt-3 rounded-lg border border-[#E3B0AC] bg-[#F9E3E1] px-3 py-2 text-left text-[11px] text-[#8A3C37]">
           Live pricing couldn&apos;t be verified right now — every price below is list price only. Don&apos;t rely on availability until this clears.
+        </p>
+      )}
+
+      {matches.length > 0 && availabilityCheck === "not_configured" && (
+        <p className="mt-3 rounded-lg border border-[#E3B0AC] bg-[#F9E3E1] px-3 py-2 text-left text-[11px] text-[#8A3C37]">
+          Live availability isn&apos;t configured on this server — a search can&apos;t be run right now.
         </p>
       )}
 
@@ -925,10 +1006,19 @@ function PropertyMatchingCard({
           disabled={checking}
           className="mt-3 w-full"
         >
-          {checking ? "Checking…" : "Check live availability & pricing"}
+          {checking ? `Checking… ${elapsedSeconds}s` : "Check live availability & pricing"}
         </Button>
       )}
 
+      {!hasSearched && availabilityCheck !== "not_configured" && (
+        <p className="mt-4 text-xs text-[#8A8072]">
+          {lead.checkIn && lead.checkOut
+            ? "Click “Check live availability & pricing” above to see matching properties."
+            : "Enter stay dates above and search to see matching properties."}
+        </p>
+      )}
+
+      {hasSearched && (
       <ul className="mt-3 space-y-2">
         {matches.length === 0 && <li className="text-xs text-[#8A8072]">No matching properties for these requirements yet.</li>}
         {matches.map((m) => (
@@ -1009,6 +1099,7 @@ function PropertyMatchingCard({
           </li>
         ))}
       </ul>
+      )}
     </section>
   );
 }

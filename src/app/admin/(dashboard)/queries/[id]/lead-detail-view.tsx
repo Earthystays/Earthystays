@@ -1014,6 +1014,7 @@ function PropertyMatchingCard({
                 mode="range"
                 numberOfMonths={1}
                 resetOnSelect
+                defaultMonth={dateRange.from ?? new Date()}
                 selected={dateRange}
                 onSelect={(next) => {
                   if (!next) return;

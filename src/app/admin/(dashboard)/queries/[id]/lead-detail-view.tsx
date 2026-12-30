@@ -854,18 +854,16 @@ function AvailabilitySearchCard({
   const [loading, setLoading] = useState(false);
   const [searchError, setSearchError] = useState("");
 
-  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
-  const [priceOverrides, setPriceOverrides] = useState<Record<string, string>>({});
-  const [expandedOverrides, setExpandedOverrides] = useState<Set<number>>(new Set());
+  // Only one property ever goes to a guest at a time — staff asked for this
+  // directly (a guest was getting confused seeing several options at once).
+  // Radio-style: picking a different one replaces the selection; picking the
+  // same one again clears it.
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [priceOverride, setPriceOverride] = useState("");
 
-  function toggleSelect(id: number) {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else if (next.size < 7) next.add(id);
-      else toast.error("You can share at most 7 properties at once");
-      return next;
-    });
+  function selectProperty(id: number) {
+    setSelectedId((prev) => (prev === id ? null : id));
+    setPriceOverride("");
   }
 
   async function handleSearch() {
@@ -886,8 +884,8 @@ function AvailabilitySearchCard({
       // a selection across genuinely different search criteria is exactly
       // what silently broke "Open in WhatsApp" before (reported
       // 2026-12-30), so this just never lets that state exist.
-      setSelectedIds(new Set());
-      setPriceOverrides({});
+      setSelectedId(null);
+      setPriceOverride("");
     } catch (err) {
       setSearchError(err instanceof Error ? err.message : "Something went wrong");
     } finally {
@@ -895,26 +893,25 @@ function AvailabilitySearchCard({
     }
   }
 
-  const selectedResults = (results ?? []).filter((r) => selectedIds.has(r.property.id));
+  const selectedResult = (results ?? []).find((r) => r.property.id === selectedId) ?? null;
+  const selectedSiteUrl = selectedResult && websiteSlugById[selectedResult.property.id]
+    ? `/villas/${websiteSlugById[selectedResult.property.id]}`
+    : undefined;
 
   const [quickReplyId, setQuickReplyId] = useState<string | undefined>(undefined);
   const quickReply = savedReplies.find((r) => r.id === quickReplyId);
   const customNote = quickReply ? renderQuickReplyBody(quickReply, lead, undefined) : undefined;
 
-  const overridesForMessage: Record<string, number> = {};
-  for (const [id, raw] of Object.entries(priceOverrides)) {
-    if (selectedIds.has(Number(id)) && raw.trim()) {
-      const n = Number(raw);
-      if (Number.isFinite(n) && n >= 0) overridesForMessage[id] = n;
-    }
-  }
-  const selectedForMessage = selectedResults.map((r) => ({
-    result: r,
-    websiteUrl: websiteSlugById[r.property.id] ? `/villas/${websiteSlugById[r.property.id]}` : undefined,
-  }));
+  const overrideNightly = priceOverride.trim() && Number.isFinite(Number(priceOverride)) && Number(priceOverride) >= 0
+    ? Number(priceOverride)
+    : undefined;
   const computedMessage =
-    selectedResults.length > 0
-      ? buildAvailabilityShareMessage(lead, selectedForMessage, { customNote, priceOverrides: overridesForMessage })
+    selectedResult && selectedSiteUrl
+      ? buildAvailabilityShareMessage(
+          lead,
+          [{ result: selectedResult, websiteUrl: selectedSiteUrl }],
+          { customNote, priceOverrides: overrideNightly != null ? { [String(selectedResult.property.id)]: overrideNightly } : undefined },
+        )
       : "";
 
   // Same "don't clobber a staff edit" pattern used throughout this page.
@@ -937,25 +934,24 @@ function AvailabilitySearchCard({
    *  the browser's own navigation (see whatsAppHref below), and directly
    *  from Copy Message. */
   function logShareInBackground(channel?: "whatsapp") {
-    if (!messageText.trim() || selectedIds.size === 0) return;
+    if (!messageText.trim() || selectedId == null) return;
     const message = messageText;
-    const count = selectedIds.size;
     start(async () => {
-      const res = await shareAvailabilitySelectionAction({ leadId, message, propertyCount: count, channel });
+      const res = await shareAvailabilitySelectionAction({ leadId, message, propertyCount: 1, channel });
       if (!res.ok) {
         toast.error(res.error ?? "Could not share");
         return;
       }
       if (channel === "whatsapp") toast.success("Logged — tap Send inside WhatsApp to deliver it.");
-      setSelectedIds(new Set());
-      setPriceOverrides({});
+      setSelectedId(null);
+      setPriceOverride("");
       setQuickReplyId(undefined);
       setDirty(false);
     });
   }
 
   function copyMessage() {
-    if (!messageText.trim() || selectedIds.size === 0) return;
+    if (!messageText.trim() || selectedId == null) return;
     navigator.clipboard.writeText(messageText).then(
       () => toast.success("Copied — paste it to the guest."),
       () => toast.success("Logged to the conversation — copy it from Activity & Notes to send manually"),
@@ -978,17 +974,8 @@ function AvailabilitySearchCard({
   }
   const waHref = whatsAppHref();
 
-  const effectivePrices = selectedResults
-    .map((r) => overridesForMessage[String(r.property.id)] ?? r.nightlyPrice)
-    .filter((p): p is number => p != null);
-  const minPrice = effectivePrices.length > 0 ? Math.min(...effectivePrices) : 0;
-  const maxPrice = effectivePrices.length > 0 ? Math.max(...effectivePrices) : 0;
-  const priceRange =
-    effectivePrices.length === 0
-      ? ""
-      : minPrice === maxPrice
-        ? `₹${Math.round(minPrice).toLocaleString("en-IN")}/night`
-        : `₹${Math.round(minPrice).toLocaleString("en-IN")}–${Math.round(maxPrice).toLocaleString("en-IN")}/night`;
+  const effectivePrice = overrideNightly ?? selectedResult?.nightlyPrice ?? null;
+  const priceLabel = effectivePrice != null ? `₹${Math.round(effectivePrice).toLocaleString("en-IN")}/night` : "";
 
   return (
     <section className="p-5">
@@ -1055,26 +1042,32 @@ function AvailabilitySearchCard({
               <Input type="number" min={0} value={children} onChange={(e) => setChildren(Number(e.target.value))} />
             </div>
 
-            <div className="relative">
+            <div>
               <label className="mb-1 block text-xs font-medium text-muted-foreground">Property type</label>
-              <button
-                type="button"
-                onClick={() => setTypeMenuOpen((v) => !v)}
-                className="flex w-full items-center justify-between rounded-md border border-border bg-background px-3 py-2 text-left text-sm"
-              >
-                <span className="truncate">
-                  {selectedTypes.length === 0
-                    ? "No types selected"
-                    : selectedTypes.length === propertyTypes.length
-                      ? "All types"
-                      : selectedTypes.length <= 2
-                        ? selectedTypes.join(", ")
-                        : `${selectedTypes.length} types`}
-                </span>
-                <span className="ml-1 text-muted-foreground">▾</span>
-              </button>
-              {typeMenuOpen && (
-                <div className="absolute z-20 mt-1 w-48 rounded-md border border-border bg-card p-2 shadow-lg">
+              <Popover open={typeMenuOpen} onOpenChange={setTypeMenuOpen}>
+                <PopoverTrigger
+                  render={
+                    <button
+                      type="button"
+                      className="flex w-full items-center justify-between rounded-md border border-border bg-background px-3 py-2 text-left text-sm"
+                    >
+                      <span className="truncate">
+                        {selectedTypes.length === 0
+                          ? "No types selected"
+                          : selectedTypes.length === propertyTypes.length
+                            ? "All types"
+                            : selectedTypes.length <= 2
+                              ? selectedTypes.join(", ")
+                              : `${selectedTypes.length} types`}
+                      </span>
+                      <span className="ml-1 text-muted-foreground">▾</span>
+                    </button>
+                  }
+                />
+                {/* Portal-rendered (base-ui Popover) — same fix as the date
+                    picker's overlap bug (2026-12-30): a hand-rolled absolute
+                    div here had the exact same problem, reported again. */}
+                <PopoverContent className="w-48 p-2" align="start">
                   <div className="mb-2 flex justify-between px-1 text-xs">
                     <button type="button" onClick={() => setSelectedTypes(propertyTypes)} className="text-[#5D7050] hover:underline">
                       Select all
@@ -1094,30 +1087,33 @@ function AvailabilitySearchCard({
                   <Button type="button" size="sm" className="mt-2 w-full" onClick={() => setTypeMenuOpen(false)}>
                     Done
                   </Button>
-                </div>
-              )}
+                </PopoverContent>
+              </Popover>
             </div>
 
-            <div className="relative">
+            <div>
               <label className="mb-1 block text-xs font-medium text-muted-foreground">Location</label>
-              <button
-                type="button"
-                onClick={() => setLocationMenuOpen((v) => !v)}
-                className="flex w-full items-center justify-between rounded-md border border-border bg-background px-3 py-2 text-left text-sm"
-              >
-                <span className="truncate">
-                  {selectedLocations.length === 0
-                    ? "All locations"
-                    : selectedLocations.length === locations.length
-                      ? "All locations"
-                      : selectedLocations.length <= 2
-                        ? selectedLocations.map((l) => l.split(",")[0].trim()).join(", ")
-                        : `${selectedLocations.length} locations`}
-                </span>
-                <span className="ml-1 text-muted-foreground">▾</span>
-              </button>
-              {locationMenuOpen && (
-                <div className="absolute z-20 mt-1 w-56 rounded-md border border-border bg-card p-2 shadow-lg">
+              <Popover open={locationMenuOpen} onOpenChange={setLocationMenuOpen}>
+                <PopoverTrigger
+                  render={
+                    <button
+                      type="button"
+                      className="flex w-full items-center justify-between rounded-md border border-border bg-background px-3 py-2 text-left text-sm"
+                    >
+                      <span className="truncate">
+                        {selectedLocations.length === 0
+                          ? "All locations"
+                          : selectedLocations.length === locations.length
+                            ? "All locations"
+                            : selectedLocations.length <= 2
+                              ? selectedLocations.map((l) => l.split(",")[0].trim()).join(", ")
+                              : `${selectedLocations.length} locations`}
+                      </span>
+                      <span className="ml-1 text-muted-foreground">▾</span>
+                    </button>
+                  }
+                />
+                <PopoverContent className="w-56 p-2" align="start">
                   <div className="mb-2 flex justify-between px-1 text-xs">
                     <button type="button" onClick={() => setSelectedLocations(locations)} className="text-[#5D7050] hover:underline">
                       Select all
@@ -1137,8 +1133,8 @@ function AvailabilitySearchCard({
                   <Button type="button" size="sm" className="mt-2 w-full" onClick={() => setLocationMenuOpen(false)}>
                     Done
                   </Button>
-                </div>
-              )}
+                </PopoverContent>
+              </Popover>
             </div>
 
             <div className="col-span-2 sm:col-span-3 lg:col-span-6">
@@ -1170,13 +1166,27 @@ function AvailabilitySearchCard({
                 {results.map((r) => {
                   const p = r.property;
                   const siteSlug = websiteSlugById[p.id];
+                  // Only a property with a real earthystays.com page can be
+                  // shared — staff explicitly asked that guests only ever
+                  // see the site link, never a raw Airbnb one, and a
+                  // property with no site page has no site link to give.
+                  const shareable = !!siteSlug;
+                  const isSelected = selectedId === p.id;
                   return (
-                    <li key={p.id} className="flex items-start gap-2.5 rounded-lg border border-[hsl(38_18%_90%)] px-3 py-2.5">
+                    <li
+                      key={p.id}
+                      className={`flex items-start gap-2.5 rounded-lg border px-3 py-2.5 ${
+                        isSelected ? "border-[#5D7050] bg-[hsl(100_20%_97%)]" : "border-[hsl(38_18%_90%)]"
+                      }`}
+                    >
                       <input
-                        type="checkbox"
-                        checked={selectedIds.has(p.id)}
-                        onChange={() => toggleSelect(p.id)}
-                        className="mt-1 h-4 w-4 shrink-0 rounded border-border"
+                        type="radio"
+                        name="selected-property"
+                        checked={isSelected}
+                        disabled={!shareable}
+                        onChange={() => selectProperty(p.id)}
+                        className="mt-1 h-4 w-4 shrink-0 border-border disabled:cursor-not-allowed disabled:opacity-40"
+                        title={shareable ? undefined : "No website page for this property — can't share it with a guest"}
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-start justify-between gap-2">
@@ -1202,7 +1212,8 @@ function AvailabilitySearchCard({
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="text-[#8A8072] hover:text-[#4A4235]"
-                                aria-label={`Open ${p.name}'s listing`}
+                                aria-label={`Open ${p.name}'s Airbnb listing (staff reference only — never shared with the guest)`}
+                                title="Airbnb listing (staff reference only)"
                               >
                                 <ExternalLink className="h-3.5 w-3.5" />
                               </a>
@@ -1211,6 +1222,7 @@ function AvailabilitySearchCard({
                         </div>
                         <p className="text-[11px] text-[#8A8072]">
                           {p.location ?? "—"} · {p.property_type} · up to {p.max_guests} guests
+                          {!shareable && <span className="text-[#B36B1E]"> · no website page — can&apos;t share</span>}
                         </p>
                         <p className="admin-numeric mt-0.5 text-[11px]">
                           <span className={r.status === "available" ? "text-[#3E6B4C]" : "text-[#B36B1E]"}>
@@ -1223,26 +1235,21 @@ function AvailabilitySearchCard({
                             </>
                           )}
                         </p>
-                        {selectedIds.has(p.id) &&
-                          (expandedOverrides.has(p.id) || priceOverrides[String(p.id)] ? (
+                        {isSelected && (
+                          <div className="mt-2 rounded-md bg-[hsl(38_30%_97%)] p-2">
+                            <label className="block text-[11px] font-medium text-[#4A4235]">
+                              Your price for this guest (₹/night)
+                            </label>
                             <Input
-                              autoFocus={expandedOverrides.has(p.id) && !priceOverrides[String(p.id)]}
-                              value={priceOverrides[String(p.id)] ?? ""}
-                              onChange={(e) => setPriceOverrides((prev) => ({ ...prev, [String(p.id)]: e.target.value }))}
+                              value={priceOverride}
+                              onChange={(e) => setPriceOverride(e.target.value)}
                               type="number"
                               min={0}
-                              placeholder="Your quote for this guest (₹/night)"
-                              className="mt-1.5 h-7 bg-white text-[11px]"
+                              placeholder={r.nightlyPrice != null ? `Leave blank to use ₹${Math.round(r.nightlyPrice).toLocaleString("en-IN")}/night` : "Enter a price to quote"}
+                              className="mt-1 h-8 bg-white text-xs"
                             />
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => setExpandedOverrides((prev) => new Set(prev).add(p.id))}
-                              className="mt-1 text-[11px] text-[#8A8072] underline hover:text-[#4A4235]"
-                            >
-                              + Add custom price
-                            </button>
-                          ))}
+                          </div>
+                        )}
                       </div>
                     </li>
                   );
@@ -1253,13 +1260,17 @@ function AvailabilitySearchCard({
                   one column, per direct request (not a separate side card). */}
               <div className="mt-5 border-t border-[hsl(38_18%_90%)] pt-4">
                 <h3 className="font-display text-sm">Share with Guest</h3>
-                {selectedResults.length === 0 ? (
-                  <p className="mt-2 text-xs text-[#8A8072]">Select properties above to build a message.</p>
+                {!selectedResult ? (
+                  <p className="mt-2 text-xs text-[#8A8072]">Select a property above to build a message.</p>
+                ) : !selectedSiteUrl ? (
+                  <p className="mt-2 text-xs text-[#B36B1E]">
+                    {selectedResult.property.name} has no website page, so it can&apos;t be shared — pick a different property.
+                  </p>
                 ) : (
                   <>
                     <p className="mt-1 text-[11px] text-[#8A8072]">
-                      {selectedResults.length} {selectedResults.length === 1 ? "property" : "properties"}
-                      {priceRange ? ` · ${priceRange}` : ""}
+                      {selectedResult.property.name}
+                      {priceLabel ? ` · ${priceLabel}` : ""}
                     </p>
                     {savedReplies.length > 0 && (
                       <Select value={quickReplyId} onValueChange={(v) => setQuickReplyId(v ?? undefined)}>

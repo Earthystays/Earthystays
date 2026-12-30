@@ -115,10 +115,12 @@ export function buildPropertySharingMessage(
 
 /** Same message shape as buildPropertySharingMessage, but for a selection
  *  from the Desk-wide Availability search (AvailabilitySearchResult) rather
- *  than the site's own villa candidates — these don't always have a site
- *  page, so the link falls back to the Airbnb/Elivaas listing URL when
- *  there's no matching earthystays.com page. Keyed by property id (not a
- *  site slug, which may not exist) for price overrides. */
+ *  than the site's own villa candidates. Always links to the earthystays.com
+ *  page — never the raw Airbnb/Elivaas listing (staff explicitly asked that
+ *  guests only ever see the site link) — so callers should only pass a
+ *  selection that actually has a `websiteUrl`; the UI gates selection on
+ *  that for exactly this reason. Keyed by property id (not a site slug,
+ *  which may not exist) for price overrides. */
 export function buildAvailabilityShareMessage(
   lead: LeadRow,
   selected: { result: AvailabilitySearchResult; websiteUrl?: string }[],
@@ -159,8 +161,7 @@ export function buildAvailabilityShareMessage(
       const status = r.status === "available" ? "available for your dates" : "please check availability for your dates";
       lines.push(`   ${formatMoney(r.nightlyPrice)}/night${total} — ${status}`);
     }
-    const link = websiteUrl ? `https://earthystays.com${websiteUrl}` : p.airbnb_url;
-    if (link) lines.push(`   View & check availability: ${link}`);
+    if (websiteUrl) lines.push(`   View & check availability: https://earthystays.com${websiteUrl}`);
     if (i < selected.length - 1) lines.push("");
   });
 

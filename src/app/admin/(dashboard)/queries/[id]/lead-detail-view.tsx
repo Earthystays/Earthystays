@@ -153,18 +153,34 @@ export function LeadDetailView({
     });
   }
 
-  /** Called once the "Check availability" button's fetch resolves —
-   *  updates the shared matches/availabilityCheck, and auto-picks the best
-   *  verified-and-available match if staff haven't manually selected
-   *  anything yet (mirrors the intent of the `selected` initializer above,
-   *  which can't fire until real data exists). */
+  /** Called once a search resolves — updates the shared matches/
+   *  availabilityCheck, and auto-picks the best verified-and-available match
+   *  if staff haven't manually selected anything yet (mirrors the intent of
+   *  the `selected` initializer above, which can't fire until real data
+   *  exists).
+   *
+   *  The search bar is now always editable and re-runnable (previously dates
+   *  were a one-time entry) — so a staff member can select properties, then
+   *  change criteria and search again, getting back a genuinely different
+   *  candidate set. Silently keeping stale slugs in `selected` would leave
+   *  the Share column computing an empty message and quietly disabling
+   *  "Open in WhatsApp"/"Copy Message" with zero explanation (reported
+   *  2026-12-30 as "nothing opens at all"). Pruned here, with a toast only
+   *  when something staff had actually chosen just got dropped — never
+   *  silent. */
   function onAvailabilityChecked(result: MatchingPropertiesResult) {
     setMatches(result.matches);
     setAvailabilityCheck(result.availabilityCheck);
+    const validSlugs = new Set(result.matches.map((m) => m.slug));
     setSelected((prev) => {
-      if (prev.size > 0) return prev;
+      const next = new Set([...prev].filter((slug) => validSlugs.has(slug)));
+      if (prev.size > 0 && next.size < prev.size) {
+        toast.error("Your previous selection no longer matches this search — please re-select properties to share.");
+        return next;
+      }
+      if (next.size > 0) return next;
       const bestMatch = result.matches.find((m) => m.liveVerified && m.liveStatus === "available");
-      return bestMatch ? new Set([bestMatch.slug]) : prev;
+      return bestMatch ? new Set([bestMatch.slug]) : next;
     });
   }
 
@@ -993,22 +1009,25 @@ function PropertyMatchingCard({
         From the site&apos;s own listings. Prices marked &ldquo;not verified&rdquo; are list price only — never a live quote.
       </p>
 
-      <div className="mt-3 rounded-lg border border-[hsl(38_18%_90%)] bg-[hsl(38_18%_97%)] p-3">
-        <div>
-          <label className="mb-1 block text-[10px] text-[#8A8072]">Dates</label>
+      {/* Laid out to match /admin/availability's own search bar exactly
+          (same field order, labels, grid) per direct request — this is a
+          per-lead version of that page's search, not a different design. */}
+      <div className="mt-3 grid grid-cols-2 items-end gap-3 rounded-2xl border border-border bg-card p-4 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="col-span-2">
+          <label className="mb-1 block text-xs font-medium text-muted-foreground">Dates</label>
           <Popover open={datesOpen} onOpenChange={setDatesOpen}>
             <PopoverTrigger
               render={
                 <button
                   type="button"
-                  className="h-8 w-full rounded-md border border-border bg-white px-2 text-left text-xs"
+                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-left text-sm"
                 >
                   {searchCheckIn && searchCheckOut ? (
                     <span>
-                      {formatDateDisplay(searchCheckIn)} <span className="text-[#8A8072]">→</span> {formatDateDisplay(searchCheckOut)}
+                      {formatDateDisplay(searchCheckIn)} <span className="text-muted-foreground">→</span> {formatDateDisplay(searchCheckOut)}
                     </span>
                   ) : (
-                    <span className="text-[#8A8072]">Select check-in and check-out</span>
+                    <span className="text-muted-foreground">Select check-in and check-out</span>
                   )}
                 </button>
               }
@@ -1044,29 +1063,22 @@ function PropertyMatchingCard({
             </PopoverContent>
           </Popover>
         </div>
-        <div className="mt-2 grid grid-cols-2 gap-2">
-          <Input
-            value={searchAdults}
-            onChange={(e) => setSearchAdults(e.target.value)}
-            type="number"
-            min={1}
-            placeholder="Adults"
-            className="h-8 bg-white text-xs"
-          />
-          <Input
-            value={searchChildren}
-            onChange={(e) => setSearchChildren(e.target.value)}
-            type="number"
-            min={0}
-            placeholder="Children"
-            className="h-8 bg-white text-xs"
-          />
+
+        <div>
+          <label className="mb-1 block text-xs font-medium text-muted-foreground">Adults</label>
+          <Input value={searchAdults} onChange={(e) => setSearchAdults(e.target.value)} type="number" min={1} />
         </div>
-        <div className="mt-2 grid grid-cols-2 gap-2">
+        <div>
+          <label className="mb-1 block text-xs font-medium text-muted-foreground">Children</label>
+          <Input value={searchChildren} onChange={(e) => setSearchChildren(e.target.value)} type="number" min={0} />
+        </div>
+
+        <div>
+          <label className="mb-1 block text-xs font-medium text-muted-foreground">Property type</label>
           <Select value={searchPropertyType} onValueChange={(v) => setSearchPropertyType(v ?? undefined)}>
-            <SelectTrigger className="h-8 bg-white text-xs">
-              <SelectValue placeholder="Property type">
-                {(v: string | null) => (v ? v[0].toUpperCase() + v.slice(1) : "Property type")}
+            <SelectTrigger className="w-full">
+              <SelectValue placeholder="Any type">
+                {(v: string | null) => (v ? v[0].toUpperCase() + v.slice(1) : "Any type")}
               </SelectValue>
             </SelectTrigger>
             <SelectContent>
@@ -1077,16 +1089,21 @@ function PropertyMatchingCard({
               ))}
             </SelectContent>
           </Select>
+        </div>
+        <div>
+          <label className="mb-1 block text-xs font-medium text-muted-foreground">Location</label>
           <Input
             value={searchLocation}
             onChange={(e) => setSearchLocation(e.target.value)}
-            placeholder="Location (optional)"
-            className="h-8 bg-white text-xs"
+            placeholder="Any location"
           />
         </div>
-        <Button type="button" size="sm" className="mt-2 w-full" onClick={runSearch} disabled={pending || checking}>
-          {pending ? "Saving…" : checking ? `Searching… ${elapsedSeconds}s` : "Search availability"}
-        </Button>
+
+        <div className="col-span-2 sm:col-span-3 lg:col-span-6">
+          <Button type="button" onClick={runSearch} disabled={pending || checking}>
+            {pending ? "Saving…" : checking ? `Searching… ${elapsedSeconds}s` : "Search availability"}
+          </Button>
+        </div>
       </div>
 
       {matches.length > 0 && availabilityCheck === "not_configured" && (

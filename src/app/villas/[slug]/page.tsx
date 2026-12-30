@@ -74,16 +74,27 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       // aspect ratio the host shot it in (often portrait), which rendered
       // as a huge, dominating preview image with no crop at all.
       ...(villa.images[0] ? { images: [{ url: `/api/og/villa/${villa.slug}`, width: 1200, height: 630, alt: title }] } : {}),
-      title,
-      description,
+      // A bare empty string isn't enough — Next.js's metadata resolution
+      // treats any falsy openGraph.title/description as "not provided" and
+      // inherits the page's own title/description into the OG tags anyway
+      // (confirmed directly: tried "" first, still inherited). A single
+      // non-breaking space is truthy enough to bypass that fallback, which
+      // is what actually suppresses the real text (staff asked for the chat
+      // link preview to show only the photo — WhatsApp otherwise renders a
+      // bold title + grey description underneath it, duplicating what the
+      // share message's own text already says). The page's own <title>/
+      // meta description above stay full and SEO-friendly — this only
+      // affects the OG/Twitter card variant.
+      title: " ",
+      description: " ",
     },
     // Without this, Twitter/X cards fall back to the sitewide
     // twitter-image.jpg convention file instead of the villa's own photo.
     twitter: {
       card: "summary_large_image",
       ...(villa.images[0] ? { images: [`/api/og/villa/${villa.slug}`] } : {}),
-      title,
-      description,
+      title: "",
+      description: "",
     },
   };
 }

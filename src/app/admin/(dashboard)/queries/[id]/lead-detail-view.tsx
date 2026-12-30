@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState, useTransition, type Dispatch, type SetStateAction } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
+import { DayPicker, type DateRange } from "react-day-picker";
+import "react-day-picker/style.css";
 import { ArrowLeft, Copy, Paperclip, ExternalLink, FileText, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -833,6 +835,26 @@ function FollowUpsCard({
   );
 }
 
+// Date-range-picker helpers — same approach as the portfolio-wide Availability
+// & Pricing search (src/app/admin/(dashboard)/availability/availability-search.tsx),
+// reused here so a staff member picks dates off a calendar instead of typing
+// digits into two plain inputs, which is how a wrong month slips in.
+function dateToISO(d: Date): string {
+  const offset = d.getTimezoneOffset();
+  const local = new Date(d.getTime() - offset * 60000);
+  return local.toISOString().slice(0, 10);
+}
+function isoToDate(s: string): Date | undefined {
+  if (!s) return undefined;
+  const [y, m, d] = s.split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+function formatDateDisplay(s: string): string {
+  const d = isoToDate(s);
+  if (!d) return "";
+  return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+}
+
 function PropertyMatchingCard({
   leadId,
   lead,
@@ -877,18 +899,22 @@ function PropertyMatchingCard({
   const hasDatesAndGuests = !!(lead.checkIn && lead.checkOut && (lead.adultsCount ?? 0) > 0);
 
   // Staff explicitly asked not to show any property at all — not even an
-  // unverified placeholder row — until an actual search has been run.
-  // "not_configured"/"not_checked"/"no_dates" are all pre-search states (the
-  // Check Availability button itself never even renders in the first one) —
-  // only "ok"/"error" are ever produced by a real, staff-triggered check.
-  const hasSearched = availabilityCheck === "ok" || availabilityCheck === "error";
+  // unverified placeholder row — unless a search genuinely succeeded. A
+  // timeout/error used to still reveal the stale list-price fallback, which
+  // (once the Desk's real-world latency made almost every real search time
+  // out) looked indistinguishable from "properties just showing up." Staff
+  // can still deliberately opt into that same fallback via "Show anyway".
+  const hasSucceeded = availabilityCheck === "ok";
+  const [showAnyway, setShowAnyway] = useState(false);
+  const revealList = hasSucceeded || showAnyway;
 
-  // The live Airbnb lookup behind this can take several seconds (capped at
-  // 8s server-side) — explicit, staff-triggered, never automatic on page
-  // load, so a query that's only being glanced at never makes the Desk do
-  // a live search. The elapsed-seconds label and the completion toast exist
-  // purely so an 8-second wait reads as "still working," not "frozen" —
-  // they don't and can't make the underlying Desk lookup itself any faster.
+  // The live Airbnb lookup behind this can take up to
+  // QUERY_DETAIL_SEARCH_TIMEOUT_MS (raised from an original 8s after real
+  // production use showed the Desk commonly takes longer than that) —
+  // explicit, staff-triggered, never automatic on page load, so a query
+  // that's only being glanced at never makes the Desk do a live search. The
+  // elapsed-seconds label and the completion toast exist so a real wait
+  // reads as "still working," not "frozen."
   const [checking, setChecking] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   function checkAvailability() {
@@ -901,12 +927,12 @@ function PropertyMatchingCard({
       .then((data: MatchingPropertiesResult) => {
         onAvailabilityChecked(data);
         toast[data.availabilityCheck === "ok" ? "success" : "error"](
-          data.availabilityCheck === "ok" ? "Live pricing updated" : "Couldn't verify live pricing — still showing list prices",
+          data.availabilityCheck === "ok" ? "Live pricing updated" : "Couldn't verify live pricing — search timed out or failed",
         );
       })
       .catch(() => {
         onAvailabilityChecked({ matches, availabilityCheck: "error" });
-        toast.error("Couldn't verify live pricing — still showing list prices");
+        toast.error("Couldn't verify live pricing — search timed out or failed");
       })
       .finally(() => {
         clearInterval(tick);
@@ -914,37 +940,47 @@ function PropertyMatchingCard({
       });
   }
 
-  // Quick inline dates+adults entry, so filling in what the guest told you
-  // and getting an availability answer is one step instead of two (open
-  // Guest Details' full edit form, save, then separately click Check
-  // Availability). Only shown pre-dates — once set, the full Guest Details
-  // form remains the place to change them later.
+  // One persistent search form — replaces the old split between a no-dates
+  // quick form and a bare "Check availability" button for a dated lead.
+  // Pre-filled from whatever's already saved on the lead, editable every
+  // time, so staff always have full manual control over exactly what's
+  // being searched (dates, adults, children, property type, location)
+  // instead of relying on whatever Guest Details happened to have saved.
   const [pending, startCriteria] = useTransition();
-  const [quickCheckIn, setQuickCheckIn] = useState("");
-  const [quickCheckOut, setQuickCheckOut] = useState("");
-  const [quickAdults, setQuickAdults] = useState("");
-  function saveAndCheck() {
-    if (!quickCheckIn || !quickCheckOut) {
-      toast.error("Set both check-in and check-out");
+  const [searchCheckIn, setSearchCheckIn] = useState(lead.checkIn ?? "");
+  const [searchCheckOut, setSearchCheckOut] = useState(lead.checkOut ?? "");
+  const [datesOpen, setDatesOpen] = useState(false);
+  const [searchAdults, setSearchAdults] = useState(String(lead.adultsCount ?? 1));
+  const [searchChildren, setSearchChildren] = useState(String(lead.childrenCount ?? 0));
+  const [searchPropertyType, setSearchPropertyType] = useState<string | undefined>(lead.propertyType ?? undefined);
+  const [searchLocation, setSearchLocation] = useState(lead.preferredLocation ?? "");
+
+  const dateRange: DateRange = { from: isoToDate(searchCheckIn), to: isoToDate(searchCheckOut) };
+
+  function runSearch() {
+    if (!searchCheckIn || !searchCheckOut) {
+      toast.error("Pick both check-in and check-out dates");
       return;
     }
-    if (quickCheckOut <= quickCheckIn) {
+    if (searchCheckOut <= searchCheckIn) {
       toast.error("Check-out must be after check-in");
       return;
     }
-    const adultsCount = quickAdults ? Number(quickAdults) : undefined;
     startCriteria(async () => {
       const res = await updateLeadCriteriaAction({
         id: leadId,
-        checkIn: quickCheckIn,
-        checkOut: quickCheckOut,
-        adultsCount,
+        checkIn: searchCheckIn,
+        checkOut: searchCheckOut,
+        adultsCount: Number(searchAdults) || 1,
+        childrenCount: Number(searchChildren) || 0,
+        preferredLocation: searchLocation.trim() || undefined,
+        propertyType: searchPropertyType || undefined,
       });
       if (!res.ok) {
-        toast.error(res.error ?? "Could not save dates");
+        toast.error(res.error ?? "Could not save search criteria");
         return;
       }
-      toast.success("Saved — checking availability…");
+      setShowAnyway(false);
       checkAvailability();
     });
   }
@@ -956,40 +992,92 @@ function PropertyMatchingCard({
         From the site&apos;s own listings. Prices marked &ldquo;not verified&rdquo; are list price only — never a live quote.
       </p>
 
-      {matches.length > 0 && (!lead.checkIn || !lead.checkOut) && (
-        <div className="mt-3 rounded-lg border border-[hsl(38_30%_82%)] bg-[hsl(38_30%_95%)] p-3">
-          <p className="text-[11px] text-[#8A6B45]">
-            No stay dates set yet — fill these in and search to see matching properties and pricing.
-          </p>
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            <label className="grid gap-1 text-[10px] text-[#8A6B45]">
-              Check-in
-              <Input value={quickCheckIn} onChange={(e) => setQuickCheckIn(e.target.value)} type="date" className="h-8 bg-white text-xs" />
-            </label>
-            <label className="grid gap-1 text-[10px] text-[#8A6B45]">
-              Check-out
-              <Input value={quickCheckOut} onChange={(e) => setQuickCheckOut(e.target.value)} type="date" className="h-8 bg-white text-xs" />
-            </label>
-          </div>
+      <div className="mt-3 rounded-lg border border-[hsl(38_18%_90%)] bg-[hsl(38_18%_97%)] p-3">
+        <div className="relative">
+          <label className="mb-1 block text-[10px] text-[#8A8072]">Dates</label>
+          <button
+            type="button"
+            onClick={() => setDatesOpen((v) => !v)}
+            className="h-8 w-full rounded-md border border-border bg-white px-2 text-left text-xs"
+          >
+            {searchCheckIn && searchCheckOut ? (
+              <span>
+                {formatDateDisplay(searchCheckIn)} <span className="text-[#8A8072]">→</span> {formatDateDisplay(searchCheckOut)}
+              </span>
+            ) : (
+              <span className="text-[#8A8072]">Select check-in and check-out</span>
+            )}
+          </button>
+          {datesOpen && (
+            <div className="absolute z-20 mt-1 w-fit rounded-xl border border-border bg-card p-3 shadow-xl">
+              <DayPicker
+                mode="range"
+                numberOfMonths={1}
+                resetOnSelect
+                selected={dateRange}
+                onSelect={(next) => {
+                  if (!next) return;
+                  setSearchCheckIn(next.from ? dateToISO(next.from) : "");
+                  setSearchCheckOut(next.to ? dateToISO(next.to) : "");
+                  if (next.from && next.to) setDatesOpen(false);
+                }}
+                disabled={{ before: new Date(new Date().setHours(0, 0, 0, 0)) }}
+                style={
+                  { "--rdp-accent-color": "#5D7050", "--rdp-day-width": "38px", "--rdp-day-height": "38px" } as React.CSSProperties
+                }
+              />
+              <div className="mt-2 flex justify-end">
+                <Button type="button" size="sm" onClick={() => setDatesOpen(false)}>
+                  Done
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+        <div className="mt-2 grid grid-cols-2 gap-2">
           <Input
-            value={quickAdults}
-            onChange={(e) => setQuickAdults(e.target.value)}
+            value={searchAdults}
+            onChange={(e) => setSearchAdults(e.target.value)}
             type="number"
             min={1}
             placeholder="Adults"
-            className="mt-2 h-8 bg-white text-xs"
+            className="h-8 bg-white text-xs"
           />
-          <Button type="button" size="sm" className="mt-2 w-full" onClick={saveAndCheck} disabled={pending || checking}>
-            {pending ? "Saving…" : checking ? `Checking… ${elapsedSeconds}s` : "Save & Check Availability"}
-          </Button>
+          <Input
+            value={searchChildren}
+            onChange={(e) => setSearchChildren(e.target.value)}
+            type="number"
+            min={0}
+            placeholder="Children"
+            className="h-8 bg-white text-xs"
+          />
         </div>
-      )}
-
-      {matches.length > 0 && availabilityCheck === "error" && (
-        <p className="mt-3 rounded-lg border border-[#E3B0AC] bg-[#F9E3E1] px-3 py-2 text-left text-[11px] text-[#8A3C37]">
-          Live pricing couldn&apos;t be verified right now — every price below is list price only. Don&apos;t rely on availability until this clears.
-        </p>
-      )}
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <Select value={searchPropertyType} onValueChange={(v) => setSearchPropertyType(v ?? undefined)}>
+            <SelectTrigger className="h-8 bg-white text-xs">
+              <SelectValue placeholder="Property type">
+                {(v: string | null) => (v ? v[0].toUpperCase() + v.slice(1) : "Property type")}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {PROPERTY_TYPES.map((t) => (
+                <SelectItem key={t} value={t}>
+                  {t[0].toUpperCase() + t.slice(1)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Input
+            value={searchLocation}
+            onChange={(e) => setSearchLocation(e.target.value)}
+            placeholder="Location (optional)"
+            className="h-8 bg-white text-xs"
+          />
+        </div>
+        <Button type="button" size="sm" className="mt-2 w-full" onClick={runSearch} disabled={pending || checking}>
+          {pending ? "Saving…" : checking ? `Searching… ${elapsedSeconds}s` : "Search availability"}
+        </Button>
+      </div>
 
       {matches.length > 0 && availabilityCheck === "not_configured" && (
         <p className="mt-3 rounded-lg border border-[#E3B0AC] bg-[#F9E3E1] px-3 py-2 text-left text-[11px] text-[#8A3C37]">
@@ -997,28 +1085,25 @@ function PropertyMatchingCard({
         </p>
       )}
 
-      {matches.length > 0 && availabilityCheck === "not_checked" && (
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={checkAvailability}
-          disabled={checking}
-          className="mt-3 w-full"
-        >
-          {checking ? `Checking… ${elapsedSeconds}s` : "Check live availability & pricing"}
-        </Button>
+      {matches.length > 0 && availabilityCheck === "error" && !showAnyway && (
+        <div className="mt-3 rounded-lg border border-[#E3B0AC] bg-[#F9E3E1] px-3 py-2 text-left text-[11px] text-[#8A3C37]">
+          <p>Couldn&apos;t verify live pricing — the search timed out or failed. Don&apos;t rely on availability until a search succeeds.</p>
+          <div className="mt-2 flex gap-4">
+            <button type="button" onClick={checkAvailability} disabled={checking} className="underline hover:text-[#5a2b27]">
+              {checking ? `Trying again… ${elapsedSeconds}s` : "Try again"}
+            </button>
+            <button type="button" onClick={() => setShowAnyway(true)} className="underline hover:text-[#5a2b27]">
+              Show list prices anyway
+            </button>
+          </div>
+        </div>
       )}
 
-      {!hasSearched && availabilityCheck !== "not_configured" && (
-        <p className="mt-4 text-xs text-[#8A8072]">
-          {lead.checkIn && lead.checkOut
-            ? "Click “Check live availability & pricing” above to see matching properties."
-            : "Enter stay dates above and search to see matching properties."}
-        </p>
+      {!revealList && availabilityCheck !== "error" && availabilityCheck !== "not_configured" && (
+        <p className="mt-4 text-xs text-[#8A8072]">Fill in the dates above and search to see matching properties.</p>
       )}
 
-      {hasSearched && (
+      {revealList && (
       <ul className="mt-3 space-y-2">
         {matches.length === 0 && <li className="text-xs text-[#8A8072]">No matching properties for these requirements yet.</li>}
         {matches.map((m) => (

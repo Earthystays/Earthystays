@@ -206,19 +206,25 @@ export function getInstantMatches(lead: LeadRow): MatchingPropertiesResult {
  *  initial render (which uses getInstantMatches instead), the Server Actions
  *  that actually build/send a guest-facing message need the real result
  *  every time, whether or not staff clicked "Check availability" first. */
-export async function findMatchingPropertiesWithStatus(lead: LeadRow): Promise<MatchingPropertiesResult> {
+export async function findMatchingPropertiesWithStatus(
+  lead: LeadRow,
+  timeoutMs?: number,
+): Promise<MatchingPropertiesResult> {
   const instant = getInstantMatches(lead);
   if (instant.availabilityCheck !== "not_checked") return instant;
 
   const criteria = leadToMatchCriteria(lead);
   const candidates = filterCandidateVillas(getVillas(), criteria);
 
-  const result = await searchAvailability({
-    checkIn: lead.checkIn!,
-    checkOut: lead.checkOut!,
-    adults: lead.adultsCount ?? 1,
-    children: lead.childrenCount ?? 0,
-  });
+  const result = await searchAvailability(
+    {
+      checkIn: lead.checkIn!,
+      checkOut: lead.checkOut!,
+      adults: lead.adultsCount ?? 1,
+      children: lead.childrenCount ?? 0,
+    },
+    timeoutMs,
+  );
   if ("error" in result) {
     return { matches: mergeAvailability(candidates, null, null), availabilityCheck: "error" };
   }

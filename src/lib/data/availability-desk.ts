@@ -139,18 +139,19 @@ export async function setManualAvailability(
 
 // The Desk does a live Airbnb lookup per request with no caching — under
 // load (or when Airbnb itself is slow) this has been observed taking 40+
-// seconds, which blocks the entire query detail page's render since this
-// call happens server-side before the page can respond. Capping it means a
-// slow Desk degrades to the existing "live pricing couldn't be verified"
-// banner within a few seconds instead of freezing the page — list prices
-// still show either way, this only bounds how long staff wait to find out
-// whether the live price came through. This default suits a small
-// candidate list (the query-detail "Check availability" button); a caller
-// searching the whole portfolio should pass a longer timeoutMs — see
-// BULK_SEARCH_TIMEOUT_MS below, sized for the Desk's own request batching
-// (added 2026-12-28 after it got rate-limited by Airbnb for searching too
-// fast), which makes a full-portfolio search take ~20-25s on its own.
+// seconds. This conservative 8s default exists for any caller that hasn't
+// been reviewed against that reality (safest fallback); real callers should
+// pick a value sized to how they actually wait:
+//   - QUERY_DETAIL_SEARCH_TIMEOUT_MS below — a single lead's candidate set,
+//     staff-triggered via a button with its own spinner, not blocking page
+//     render (confirmed 2026-12-30 after the 8s default was found to make
+//     almost every real search on a real lead time out).
+//   - BULK_SEARCH_TIMEOUT_MS below — sized for the Desk's own request
+//     batching (added 2026-12-28 after it got rate-limited by Airbnb for
+//     searching too fast), which makes a full-portfolio search take ~20-25s
+//     on its own.
 const SEARCH_TIMEOUT_MS = 8000;
+export const QUERY_DETAIL_SEARCH_TIMEOUT_MS = 30000;
 export const BULK_SEARCH_TIMEOUT_MS = 45000;
 
 export async function searchAvailability(

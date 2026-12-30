@@ -124,6 +124,29 @@ describe("findMatchingPropertiesWithStatus", () => {
     expect(result.matches[0].liveVerified).toBe(true);
     expect(result.matches[0].liveNightlyPrice).toBe(18000);
   });
+
+  it("forwards a custom timeoutMs through to searchAvailability", async () => {
+    getVillas.mockReturnValue([villa()]);
+    isAvailabilityDeskConfigured.mockReturnValue(true);
+    searchAvailability.mockResolvedValue({ error: "upstream timeout" });
+
+    await findMatchingPropertiesWithStatus(
+      lead({ checkIn: "2027-01-10", checkOut: "2027-01-13" }) as never,
+      30000,
+    );
+
+    expect(searchAvailability).toHaveBeenCalledWith(expect.objectContaining({ checkIn: "2027-01-10" }), 30000);
+  });
+
+  it("passes undefined through to searchAvailability's own default when no timeoutMs is given", async () => {
+    getVillas.mockReturnValue([villa()]);
+    isAvailabilityDeskConfigured.mockReturnValue(true);
+    searchAvailability.mockResolvedValue({ error: "upstream timeout" });
+
+    await findMatchingPropertiesWithStatus(lead({ checkIn: "2027-01-10", checkOut: "2027-01-13" }) as never);
+
+    expect(searchAvailability).toHaveBeenCalledWith(expect.objectContaining({ checkIn: "2027-01-10" }), undefined);
+  });
 });
 
 describe("getInstantMatches", () => {

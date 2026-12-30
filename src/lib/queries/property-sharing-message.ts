@@ -145,43 +145,48 @@ export function buildAvailabilityShareMessage(
     lines.push("");
   }
 
-  lines.push(
-    `Here ${selected.length === 1 ? "is" : "are"} ${selected.length} ${selected.length === 1 ? "option" : "options"} matching your requirements:`,
-  );
-  lines.push("");
-
+  // No "here are N options" framing and no numbered list — this is always a
+  // single property now (staff asked for one-at-a-time sharing), so that
+  // scaffolding was just leftover noise. WhatsApp honors real blank lines
+  // and *bold* — it does not honor leading spaces as alignment, which is
+  // exactly what made the old layout read as a dense, misaligned block.
   selected.forEach(({ result: r, websiteUrl, displayName, brochureUrl }, i) => {
     const p = r.property;
     const override = opts?.priceOverrides?.[String(p.id)];
-    lines.push(`${i + 1}. ${displayName} · ${p.code}${p.location ? ` — ${p.location}` : ""}`);
-    lines.push(`   ${p.property_type} · up to ${p.max_guests} guests`);
+
+    lines.push(`*${displayName}* (${p.code})`);
+    lines.push(`${p.location ? `${p.location} · ` : ""}${p.property_type} · up to ${p.max_guests} guests`);
+    lines.push("");
+
     if (override != null) {
-      const status = r.status === "available" ? " — available for your dates" : " — please check availability for your dates";
-      lines.push(`   ${formatMoney(override)}/night${status}`);
+      const status = r.status === "available" ? "available for your dates" : "please check availability for your dates";
+      lines.push(`*${formatMoney(override)}/night* — ${status}`);
+      // A custom quote is, by definition, a price only this guest sees — the
+      // website keeps showing its own live/list price regardless, which
+      // reads as a bait-and-switch if the guest checks it without this
+      // context (flagged directly: guests were getting confused and not
+      // booking because of exactly this mismatch).
+      lines.push("This is your rate — the website shows our standard price, which doesn't apply to you.");
     } else if (r.nightlyPrice == null) {
-      lines.push("   price pending — please check availability for your dates");
+      lines.push("Price pending — please check availability for your dates.");
     } else {
       const total = r.totalPrice != null ? ` (${formatMoney(r.totalPrice)} total)` : "";
       const status = r.status === "available" ? "available for your dates" : "please check availability for your dates";
-      lines.push(`   ${formatMoney(r.nightlyPrice)}/night${total} — ${status}`);
+      lines.push(`*${formatMoney(r.nightlyPrice)}/night*${total} — ${status}`);
     }
-    // A custom quote is, by definition, a price only this guest sees — the
-    // website keeps showing its own live/list price regardless, which reads
-    // as a bait-and-switch if the guest checks it without this context
-    // (flagged directly: guests were getting confused and not booking
-    // because of exactly this mismatch). So the link itself stops implying
-    // "this is where you check the price" once a quote is in play, and the
-    // message says outright which number actually applies.
-    lines.push(
-      override != null
-        ? `   View photos & details: https://earthystays.com${websiteUrl} (the price above is your rate — the website shows our standard pricing, which doesn't apply to you)`
-        : `   View & check availability: https://earthystays.com${websiteUrl}`,
-    );
-    if (brochureUrl) lines.push(`   Property brochure (PDF): https://earthystays.com${brochureUrl}`);
-    if (i < selected.length - 1) lines.push("");
+    lines.push("");
+
+    lines.push(`View photos & details: https://earthystays.com${websiteUrl}`);
+    if (brochureUrl) lines.push(`Brochure (PDF): https://earthystays.com${brochureUrl}`);
+
+    if (i < selected.length - 1) {
+      lines.push("");
+      lines.push("—");
+      lines.push("");
+    }
   });
 
   lines.push("");
-  lines.push("Let me know which one you'd like, or if you'd like to see more options!");
+  lines.push("Let me know if you'd like to go ahead, or if you'd like to see other options!");
   return lines.join("\n");
 }

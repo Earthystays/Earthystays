@@ -31,13 +31,13 @@ export function AmenitiesViewer({ items }: { items: Item[] }) {
 
   return (
     <div>
-      <div className="grid gap-6 sm:grid-cols-2">
+      <div className="space-y-7">
         {previewGroups.map(({ category, items: catItems }) => (
           <section key={category}>
             <h3 className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
               {category}
             </h3>
-            <ul className="mt-3 grid gap-x-6 gap-y-4 sm:grid-cols-2">
+            <ul className="mt-3 grid grid-cols-2 gap-x-5 gap-y-4 sm:grid-cols-3 lg:grid-cols-4">
               {catItems.map((it) => (
                 <li
                   key={it.name}

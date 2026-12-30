@@ -870,6 +870,12 @@ function PropertyMatchingCard({
   // existing quote is never hidden.
   const [expandedOverrides, setExpandedOverrides] = useState<Set<string>>(new Set());
 
+  // Staff explicitly asked not to show any price — verified or unverified
+  // list price — until the guest's dates and party size are actually on
+  // file, so a price never gets quoted (even informally, even by staff
+  // glancing at this list) before that's captured.
+  const hasDatesAndGuests = !!(lead.checkIn && lead.checkOut && (lead.adultsCount ?? 0) > 0);
+
   // The live Airbnb lookup behind this can take several seconds (capped at
   // 8s server-side) — explicit, staff-triggered, never automatic on page
   // load, so a query that's only being glanced at never makes the Desk do
@@ -969,7 +975,9 @@ function PropertyMatchingCard({
                 {m.hasPrivatePool ? " · private pool" : ""}
               </p>
               <p className="admin-numeric mt-0.5 text-[11px]">
-                {m.liveVerified ? (
+                {!hasDatesAndGuests ? (
+                  <span className="text-[#8A8072]">Set dates &amp; guest count to see pricing</span>
+                ) : m.liveVerified ? (
                   <span className="text-[#3E6B4C]">
                     {m.liveNightlyPrice != null ? `₹${Math.round(m.liveNightlyPrice).toLocaleString("en-IN")}/night` : "price pending"} · {m.liveStatus}
                   </span>
@@ -977,7 +985,7 @@ function PropertyMatchingCard({
                   <span className="text-[#B36B1E]">from ₹{Math.round(m.listPricePerNight).toLocaleString("en-IN")}/night · not verified</span>
                 )}
               </p>
-              {selected.has(m.slug) &&
+              {selected.has(m.slug) && hasDatesAndGuests &&
                 (expandedOverrides.has(m.slug) || priceOverrides[m.slug] ? (
                   <Input
                     autoFocus={expandedOverrides.has(m.slug) && !priceOverrides[m.slug]}
@@ -1097,15 +1105,33 @@ function ShareWithGuestCard({
    *  the compose box — staff still has to tap Send themselves inside
    *  WhatsApp (never sent via any API), but there's no more copy/switch-
    *  app/paste. Falls back to the clipboard-copy flow when the lead has no
-   *  usable phone number rather than silently doing nothing. */
+   *  usable phone number rather than silently doing nothing.
+   *
+   *  The tab is opened HERE, synchronously, in direct response to the click
+   *  — not inside logShareAndReset's async callback. Browsers only block a
+   *  window.open() that happens *after* an await (exactly what the old code
+   *  did, waiting on the share-logging server action first), since that no
+   *  longer looks like a direct response to the user's click. Opening a
+   *  blank tab now and redirecting it once the share is actually logged
+   *  sidesteps that entirely — redirecting an already-open tab is never
+   *  blocked. (Deliberately omits `noopener` so this reference survives;
+   *  `noreferrer` alone still keeps our URL out of wa.me's referer header.) */
   function openInWhatsApp() {
     const phone = lead.phoneNormalized || lead.phone.replace(/\D/g, "");
     if (!phone) {
       toast.error("No usable phone number on this lead — use Copy Message instead");
       return;
     }
+    const tab = window.open("", "_blank", "noreferrer");
     logShareAndReset((message) => {
-      window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer");
+      const url = `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+      if (tab) {
+        tab.location.href = url;
+      } else {
+        // The synchronous open itself got blocked (rare) — still try, as a
+        // same-tick response to this callback.
+        window.open(url, "_blank", "noreferrer");
+      }
       toast.success("Opened in WhatsApp — tap Send there to deliver it.");
     }, "whatsapp");
   }
@@ -1123,6 +1149,7 @@ function ShareWithGuestCard({
     minPrice === maxPrice
       ? `₹${Math.round(minPrice).toLocaleString("en-IN")}/night`
       : `₹${Math.round(minPrice).toLocaleString("en-IN")}–${Math.round(maxPrice).toLocaleString("en-IN")}/night`;
+  const hasDatesAndGuests = !!(lead.checkIn && lead.checkOut && (lead.adultsCount ?? 0) > 0);
 
   return (
     <section className="min-w-0 p-5">
@@ -1133,7 +1160,8 @@ function ShareWithGuestCard({
       ) : (
         <>
           <p className="mt-1 text-[11px] text-[#8A8072]">
-            {selectedMatches.length} {selectedMatches.length === 1 ? "property" : "properties"} · {priceRange}
+            {selectedMatches.length} {selectedMatches.length === 1 ? "property" : "properties"}
+            {hasDatesAndGuests ? ` · ${priceRange}` : ""}
           </p>
           {savedReplies.length > 0 && (
             <Select value={quickReplyId} onValueChange={(v) => setQuickReplyId(v ?? undefined)}>

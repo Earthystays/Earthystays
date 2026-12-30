@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { LeadRow, LeadActivityRow, LeadFollowUpRow, AiDraftRow, SavedReplyRow } from "@/db/schema";
 import { LeadStatusControl } from "../status-control";
 import { LeadAssignControl, type StaffOption } from "../assign-control";
@@ -993,23 +994,31 @@ function PropertyMatchingCard({
       </p>
 
       <div className="mt-3 rounded-lg border border-[hsl(38_18%_90%)] bg-[hsl(38_18%_97%)] p-3">
-        <div className="relative">
+        <div>
           <label className="mb-1 block text-[10px] text-[#8A8072]">Dates</label>
-          <button
-            type="button"
-            onClick={() => setDatesOpen((v) => !v)}
-            className="h-8 w-full rounded-md border border-border bg-white px-2 text-left text-xs"
-          >
-            {searchCheckIn && searchCheckOut ? (
-              <span>
-                {formatDateDisplay(searchCheckIn)} <span className="text-[#8A8072]">→</span> {formatDateDisplay(searchCheckOut)}
-              </span>
-            ) : (
-              <span className="text-[#8A8072]">Select check-in and check-out</span>
-            )}
-          </button>
-          {datesOpen && (
-            <div className="absolute z-20 mt-1 w-fit rounded-xl border border-border bg-card p-3 shadow-xl">
+          <Popover open={datesOpen} onOpenChange={setDatesOpen}>
+            <PopoverTrigger
+              render={
+                <button
+                  type="button"
+                  className="h-8 w-full rounded-md border border-border bg-white px-2 text-left text-xs"
+                >
+                  {searchCheckIn && searchCheckOut ? (
+                    <span>
+                      {formatDateDisplay(searchCheckIn)} <span className="text-[#8A8072]">→</span> {formatDateDisplay(searchCheckOut)}
+                    </span>
+                  ) : (
+                    <span className="text-[#8A8072]">Select check-in and check-out</span>
+                  )}
+                </button>
+              }
+            />
+            {/* Portal-rendered (base-ui Popover) — not a hand-rolled absolute
+                div — so it always floats above the rest of this form instead
+                of risking a local stacking-context bug where sibling fields
+                paint over it (reported 2026-12-30, the original hand-rolled
+                version did exactly that). */}
+            <PopoverContent className="w-fit p-3" align="start">
               <DayPicker
                 mode="range"
                 numberOfMonths={1}
@@ -1032,8 +1041,8 @@ function PropertyMatchingCard({
                   Done
                 </Button>
               </div>
-            </div>
-          )}
+            </PopoverContent>
+          </Popover>
         </div>
         <div className="mt-2 grid grid-cols-2 gap-2">
           <Input

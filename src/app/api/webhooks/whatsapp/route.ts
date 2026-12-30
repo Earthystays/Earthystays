@@ -21,8 +21,26 @@ function autoGreetingEnabled(): boolean {
   return process.env.WHATSAPP_AUTO_GREETING_ENABLED === "true";
 }
 
-const GREETING_TEXT =
-  "Hi! Thanks for messaging Earthy Stays — share your dates, number of guests, and preferred location and we'll get right back to you.";
+// WhatsApp's own formatting uses single asterisks for bold (*like this*),
+// not Markdown's double asterisks — converted here so it actually renders
+// bold on the guest's end instead of showing literal asterisks.
+const GREETING_TEXT = `Namaste! 🙏 Welcome to *Earthy Stays* 🌿
+
+Thank you for reaching out. We'd love to help you find the perfect stay in Goa!
+
+To share the best options matching your preferences, please send us the following details:
+
+📅 *Check-in Date:*
+📅 *Check-out Date:*
+👥 *Adults:*
+👶 *Children:*
+📍 *Preferred Area:*
+🏡 *Bedrooms Required:*
+💰 *Budget per Night:*
+
+Our team will check availability and share suitable properties with you shortly.
+
+*Team Earthy Stays* 🌴`;
 
 /** Meta's one-time webhook verification handshake. */
 export async function GET(req: Request) {

@@ -50,11 +50,20 @@ export default async function QueryDetailPage({ params }: { params: Promise<{ id
     new Set(availabilityProperties.map((p) => p.location).filter((l): l is string => !!l)),
   ).sort((a, b) => a.localeCompare(b));
   const matchSiteListing = await buildSiteListingMatcher();
-  const publicSlugs = new Set(getVillas().map((v) => v.slug));
-  const websiteSlugById: Record<number, string> = {};
+  const villas = getVillas();
+  const villasBySlug = new Map(villas.map((v) => [v.slug, v]));
+  // The Desk's own `property.name` is its internal/host-facing name — not
+  // what a guest should ever see. Once a property is matched to its real
+  // site listing, the guest-facing name and brochure come from the site's
+  // own villa data instead, never the Desk's name (flagged directly: an
+  // internal name was leaking into guest-facing shares).
+  const websiteInfoById: Record<number, { slug: string; name: string; brochureUrl?: string }> = {};
   for (const p of availabilityProperties) {
     const match = matchSiteListing(p);
-    if (match && publicSlugs.has(match.slug)) websiteSlugById[p.id] = match.slug;
+    if (!match) continue;
+    const villa = villasBySlug.get(match.slug);
+    if (!villa) continue;
+    websiteInfoById[p.id] = { slug: villa.slug, name: villa.name, brochureUrl: villa.brochure?.url };
   }
 
   const [timeline, followUps, staffList, accounts, aiDrafts, savedReplies] = await Promise.all([
@@ -81,7 +90,7 @@ export default async function QueryDetailPage({ params }: { params: Promise<{ id
       availabilityConfigured={deskConfigured}
       availabilityPropertyTypes={availabilityPropertyTypes}
       availabilityLocations={availabilityLocations}
-      websiteSlugById={websiteSlugById}
+      websiteInfoById={websiteInfoById}
     />
   );
 }

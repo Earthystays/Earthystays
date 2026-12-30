@@ -119,11 +119,15 @@ export function buildPropertySharingMessage(
  *  page — never the raw Airbnb/Elivaas listing (staff explicitly asked that
  *  guests only ever see the site link) — so callers should only pass a
  *  selection that actually has a `websiteUrl`; the UI gates selection on
- *  that for exactly this reason. Keyed by property id (not a site slug,
- *  which may not exist) for price overrides. */
+ *  that for exactly this reason. `displayName` is the site's own public
+ *  villa name — the Desk's own `property.name` is internal/host-facing and
+ *  must never reach a guest (flagged directly); only `property.code` is
+ *  shown alongside it, since that's the same code used on both sides.
+ *  Keyed by property id (not a site slug, which may not exist) for price
+ *  overrides. */
 export function buildAvailabilityShareMessage(
   lead: LeadRow,
-  selected: { result: AvailabilitySearchResult; websiteUrl?: string }[],
+  selected: { result: AvailabilitySearchResult; websiteUrl: string; displayName: string; brochureUrl?: string }[],
   opts?: { customNote?: string; priceOverrides?: Record<string, number> },
 ): string {
   const lines: string[] = [];
@@ -146,10 +150,10 @@ export function buildAvailabilityShareMessage(
   );
   lines.push("");
 
-  selected.forEach(({ result: r, websiteUrl }, i) => {
+  selected.forEach(({ result: r, websiteUrl, displayName, brochureUrl }, i) => {
     const p = r.property;
     const override = opts?.priceOverrides?.[String(p.id)];
-    lines.push(`${i + 1}. ${p.name}${p.location ? ` — ${p.location}` : ""}`);
+    lines.push(`${i + 1}. ${displayName} · ${p.code}${p.location ? ` — ${p.location}` : ""}`);
     lines.push(`   ${p.property_type} · up to ${p.max_guests} guests`);
     if (override != null) {
       const status = r.status === "available" ? " — available for your dates" : " — please check availability for your dates";
@@ -168,13 +172,12 @@ export function buildAvailabilityShareMessage(
     // because of exactly this mismatch). So the link itself stops implying
     // "this is where you check the price" once a quote is in play, and the
     // message says outright which number actually applies.
-    if (websiteUrl) {
-      lines.push(
-        override != null
-          ? `   View photos & details: https://earthystays.com${websiteUrl} (the price above is your rate — the website shows our standard pricing, which doesn't apply to you)`
-          : `   View & check availability: https://earthystays.com${websiteUrl}`,
-      );
-    }
+    lines.push(
+      override != null
+        ? `   View photos & details: https://earthystays.com${websiteUrl} (the price above is your rate — the website shows our standard pricing, which doesn't apply to you)`
+        : `   View & check availability: https://earthystays.com${websiteUrl}`,
+    );
+    if (brochureUrl) lines.push(`   Property brochure (PDF): https://earthystays.com${brochureUrl}`);
     if (i < selected.length - 1) lines.push("");
   });
 

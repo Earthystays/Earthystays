@@ -37,6 +37,11 @@ import {
 
 type AccountOption = { id: string; name: string; kind: "whatsapp" | "instagram" };
 
+/** A Desk property matched to its real site listing — the guest-facing name
+ *  and brochure come from here, never from the Desk's own (internal/host-
+ *  facing) property.name. */
+type SiteListingInfo = { slug: string; name: string; brochureUrl?: string };
+
 const DATE_LONG = new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 const DATE_TIME = new Intl.DateTimeFormat("en-IN", {
   day: "2-digit",
@@ -102,7 +107,7 @@ export function LeadDetailView({
   availabilityConfigured,
   availabilityPropertyTypes,
   availabilityLocations,
-  websiteSlugById,
+  websiteInfoById,
 }: {
   lead: LeadRow;
   timeline: LeadActivityRow[];
@@ -115,7 +120,7 @@ export function LeadDetailView({
   availabilityConfigured: boolean;
   availabilityPropertyTypes: string[];
   availabilityLocations: string[];
-  websiteSlugById: Record<number, string>;
+  websiteInfoById: Record<number, SiteListingInfo>;
 }) {
   const staffById = new Map(staff.map((s) => [s.id, s]));
   const openFollowUps = followUps.filter((f) => !f.isCompleted);
@@ -175,7 +180,7 @@ export function LeadDetailView({
           configured={availabilityConfigured}
           propertyTypes={availabilityPropertyTypes}
           locations={availabilityLocations}
-          websiteSlugById={websiteSlugById}
+          websiteInfoById={websiteInfoById}
           savedReplies={savedReplies}
         />
       </div>
@@ -810,7 +815,7 @@ function AvailabilitySearchCard({
   configured,
   propertyTypes,
   locations,
-  websiteSlugById,
+  websiteInfoById,
   savedReplies,
 }: {
   leadId: string;
@@ -818,7 +823,7 @@ function AvailabilitySearchCard({
   configured: boolean;
   propertyTypes: string[];
   locations: string[];
-  websiteSlugById: Record<number, string>;
+  websiteInfoById: Record<number, SiteListingInfo>;
   savedReplies: SavedReplyRow[];
 }) {
   // Search bar — deliberately mirrors /admin/availability's own search bar
@@ -894,9 +899,7 @@ function AvailabilitySearchCard({
   }
 
   const selectedResult = (results ?? []).find((r) => r.property.id === selectedId) ?? null;
-  const selectedSiteUrl = selectedResult && websiteSlugById[selectedResult.property.id]
-    ? `/villas/${websiteSlugById[selectedResult.property.id]}`
-    : undefined;
+  const selectedSiteInfo = selectedResult ? websiteInfoById[selectedResult.property.id] : undefined;
 
   const [quickReplyId, setQuickReplyId] = useState<string | undefined>(undefined);
   const quickReply = savedReplies.find((r) => r.id === quickReplyId);
@@ -906,10 +909,15 @@ function AvailabilitySearchCard({
     ? Number(priceOverride)
     : undefined;
   const computedMessage =
-    selectedResult && selectedSiteUrl
+    selectedResult && selectedSiteInfo
       ? buildAvailabilityShareMessage(
           lead,
-          [{ result: selectedResult, websiteUrl: selectedSiteUrl }],
+          [{
+            result: selectedResult,
+            websiteUrl: `/villas/${selectedSiteInfo.slug}`,
+            displayName: selectedSiteInfo.name,
+            brochureUrl: selectedSiteInfo.brochureUrl,
+          }],
           { customNote, priceOverrides: overrideNightly != null ? { [String(selectedResult.property.id)]: overrideNightly } : undefined },
         )
       : "";
@@ -1165,13 +1173,18 @@ function AvailabilitySearchCard({
                 {results.length === 0 && <li className="text-xs text-[#8A8072]">No properties matched this search.</li>}
                 {results.map((r) => {
                   const p = r.property;
-                  const siteSlug = websiteSlugById[p.id];
+                  const siteInfo = websiteInfoById[p.id];
                   // Only a property with a real earthystays.com page can be
                   // shared — staff explicitly asked that guests only ever
                   // see the site link, never a raw Airbnb one, and a
                   // property with no site page has no site link to give.
-                  const shareable = !!siteSlug;
+                  const shareable = !!siteInfo;
                   const isSelected = selectedId === p.id;
+                  // The Desk's own property.name is internal/host-facing —
+                  // show the site's real public name once matched (what a
+                  // guest would actually be told), the Desk name only as a
+                  // fallback for unmatched/unshareable rows.
+                  const displayName = siteInfo?.name ?? p.name;
                   return (
                     <li
                       key={p.id}
@@ -1191,16 +1204,16 @@ function AvailabilitySearchCard({
                       <div className="min-w-0 flex-1">
                         <div className="flex items-start justify-between gap-2">
                           <p className="truncate text-xs font-medium text-[#2A2A2A]">
-                            {p.name} <span className="font-normal text-[#8A8072]">· {p.code}</span>
+                            {displayName} <span className="font-normal text-[#8A8072]">· {p.code}</span>
                           </p>
                           <span className="flex shrink-0 items-center gap-2">
-                            {siteSlug && (
+                            {siteInfo && (
                               <a
-                                href={`/villas/${siteSlug}`}
+                                href={`/villas/${siteInfo.slug}`}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="text-[#8A8072] hover:text-[#4A4235]"
-                                aria-label={`Open ${p.name} on the site`}
+                                aria-label={`Open ${displayName} on the site`}
                                 title="View on site"
                               >
                                 <FileText className="h-3.5 w-3.5" />
@@ -1212,7 +1225,7 @@ function AvailabilitySearchCard({
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="text-[#8A8072] hover:text-[#4A4235]"
-                                aria-label={`Open ${p.name}'s Airbnb listing (staff reference only — never shared with the guest)`}
+                                aria-label={`Open ${displayName}'s Airbnb listing (staff reference only — never shared with the guest)`}
                                 title="Airbnb listing (staff reference only)"
                               >
                                 <ExternalLink className="h-3.5 w-3.5" />
@@ -1262,14 +1275,14 @@ function AvailabilitySearchCard({
                 <h3 className="font-display text-sm">Share with Guest</h3>
                 {!selectedResult ? (
                   <p className="mt-2 text-xs text-[#8A8072]">Select a property above to build a message.</p>
-                ) : !selectedSiteUrl ? (
+                ) : !selectedSiteInfo ? (
                   <p className="mt-2 text-xs text-[#B36B1E]">
                     {selectedResult.property.name} has no website page, so it can&apos;t be shared — pick a different property.
                   </p>
                 ) : (
                   <>
                     <p className="mt-1 text-[11px] text-[#8A8072]">
-                      {selectedResult.property.name}
+                      {selectedSiteInfo.name}
                       {priceLabel ? ` · ${priceLabel}` : ""}
                     </p>
                     {savedReplies.length > 0 && (

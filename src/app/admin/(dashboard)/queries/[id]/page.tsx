@@ -12,6 +12,7 @@ import { listSavedReplies } from "@/lib/queries/quick-replies";
 import { fetchAvailabilityProperties, isAvailabilityDeskConfigured } from "@/lib/data/availability-desk";
 import { buildSiteListingMatcher } from "@/lib/availability-site-match";
 import { getVillas } from "@/lib/data/villas";
+import { buildRulesSummary } from "@/lib/house-rules-summary";
 import { LeadDetailView } from "./lead-detail-view";
 
 export const dynamic = "force-dynamic";
@@ -57,13 +58,27 @@ export default async function QueryDetailPage({ params }: { params: Promise<{ id
   // site listing, the guest-facing name and brochure come from the site's
   // own villa data instead, never the Desk's name (flagged directly: an
   // internal name was leaking into guest-facing shares).
-  const websiteInfoById: Record<number, { slug: string; name: string; brochureUrl?: string }> = {};
+  const websiteInfoById: Record<
+    number,
+    { slug: string; name: string; brochureUrl?: string; checkInTime?: string; checkOutTime?: string }
+  > = {};
   for (const p of availabilityProperties) {
     const match = matchSiteListing(p);
     if (!match) continue;
     const villa = villasBySlug.get(match.slug);
     if (!villa) continue;
-    websiteInfoById[p.id] = { slug: villa.slug, name: villa.name, brochureUrl: villa.brochure?.url };
+    // Reuses the exact same free-text house-rules parser the villa page's
+    // own Rules & Policies strip uses — no separate check-in/out time field
+    // exists in the data model, so this stays the one source of truth
+    // rather than re-parsing it differently here.
+    const rules = buildRulesSummary(villa.houseRules, villa.maxGuests);
+    websiteInfoById[p.id] = {
+      slug: villa.slug,
+      name: villa.name,
+      brochureUrl: villa.brochure?.url,
+      checkInTime: rules.find((r) => r.label === "Check-in")?.value,
+      checkOutTime: rules.find((r) => r.label === "Check-out")?.value,
+    };
   }
 
   const [timeline, followUps, staffList, accounts, aiDrafts, savedReplies] = await Promise.all([

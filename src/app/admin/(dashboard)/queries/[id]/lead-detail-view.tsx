@@ -40,7 +40,13 @@ type AccountOption = { id: string; name: string; kind: "whatsapp" | "instagram" 
 /** A Desk property matched to its real site listing — the guest-facing name
  *  and brochure come from here, never from the Desk's own (internal/host-
  *  facing) property.name. */
-type SiteListingInfo = { slug: string; name: string; brochureUrl?: string };
+type SiteListingInfo = {
+  slug: string;
+  name: string;
+  brochureUrl?: string;
+  checkInTime?: string;
+  checkOutTime?: string;
+};
 
 const DATE_LONG = new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 const DATE_TIME = new Intl.DateTimeFormat("en-IN", {
@@ -917,6 +923,8 @@ function AvailabilitySearchCard({
             websiteUrl: `/villas/${selectedSiteInfo.slug}`,
             displayName: selectedSiteInfo.name,
             brochureUrl: selectedSiteInfo.brochureUrl,
+            checkInTime: selectedSiteInfo.checkInTime,
+            checkOutTime: selectedSiteInfo.checkOutTime,
           }],
           { customNote, priceOverrides: overrideNightly != null ? { [String(selectedResult.property.id)]: overrideNightly } : undefined },
         )

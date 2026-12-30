@@ -127,60 +127,53 @@ export function buildPropertySharingMessage(
  *  overrides. */
 export function buildAvailabilityShareMessage(
   lead: LeadRow,
-  selected: { result: AvailabilitySearchResult; websiteUrl: string; displayName: string; brochureUrl?: string }[],
+  selected: {
+    result: AvailabilitySearchResult;
+    websiteUrl: string;
+    displayName: string;
+    brochureUrl?: string;
+    checkInTime?: string;
+    checkOutTime?: string;
+  }[],
   opts?: { customNote?: string; priceOverrides?: Record<string, number> },
 ): string {
   const lines: string[] = [];
-  lines.push(`Hi ${lead.guestName}!`);
-  lines.push("");
-
-  const stayLine = buildStaySummaryLine(lead);
-  if (stayLine) {
-    lines.push(stayLine);
-    lines.push("");
-  }
 
   if (opts?.customNote) {
     lines.push(opts.customNote);
     lines.push("");
   }
 
-  // No "here are N options" framing and no numbered list — this is always a
-  // single property now (staff asked for one-at-a-time sharing), so that
-  // scaffolding was just leftover noise. Structured emoji fields (name,
-  // location, type, price, availability, links) directly mirror a
-  // competitor's card-style message staff pointed to as the standard to
-  // match, minus the interactive Book Now/More Details buttons — those are
-  // WhatsApp Business API template buttons, a different send mechanism
-  // entirely from this plain pre-filled wa.me text, and staff said they
-  // don't need them anyway.
-  selected.forEach(({ result: r, websiteUrl, displayName, brochureUrl }, i) => {
+  // Tight, single-field-per-line layout (no greeting, no stay-summary line,
+  // no numbered "N options" framing — this is always a single property) —
+  // matches a competitor's clean card-style message staff pointed to as the
+  // standard to match, minus the interactive Book Now/More Details buttons
+  // (those need the WhatsApp Business API template mechanism, a different
+  // send path from this plain pre-filled wa.me text; staff don't need them).
+  selected.forEach(({ result: r, websiteUrl, displayName, brochureUrl, checkInTime, checkOutTime }, i) => {
     const p = r.property;
     const override = opts?.priceOverrides?.[String(p.id)];
 
     lines.push(`🏡 *${displayName}* (${p.code})`);
     if (p.location) lines.push(`📍 ${p.location}`);
-    lines.push(`🛏️ ${p.property_type} · up to ${p.max_guests} guests`);
+    lines.push(`🛏️ ${p.property_type}`);
 
     if (override != null) {
       lines.push(`💰 *${formatMoney(override)}/night*`);
+      // A custom quote is, by definition, a price only this guest sees — the
+      // website keeps showing its own live/list price regardless, which
+      // reads as a bait-and-switch if the guest checks it without this
+      // context (flagged directly: guests were getting confused and not
+      // booking because of exactly this mismatch).
+      lines.push("ℹ️ This is your rate — the website shows our standard price, which doesn't apply to you.");
     } else if (r.nightlyPrice != null) {
       const total = r.totalPrice != null ? ` (${formatMoney(r.totalPrice)} total)` : "";
       lines.push(`💰 *${formatMoney(r.nightlyPrice)}/night*${total}`);
     }
-    if (override != null || r.nightlyPrice != null) {
-      lines.push(r.status === "available" ? "✅ Available for your dates" : "☑️ Please check availability for your dates");
-    } else {
-      lines.push("☑️ Price pending — please check availability for your dates");
-    }
-    // A custom quote is, by definition, a price only this guest sees — the
-    // website keeps showing its own live/list price regardless, which reads
-    // as a bait-and-switch if the guest checks it without this context
-    // (flagged directly: guests were getting confused and not booking
-    // because of exactly this mismatch).
-    if (override != null) {
-      lines.push("ℹ️ This is your rate — the website shows our standard price, which doesn't apply to you.");
-    }
+
+    if (checkInTime && checkOutTime) lines.push(`✅ Check-in: ${checkInTime} · Check-out: ${checkOutTime}`);
+    else if (checkInTime) lines.push(`✅ Check-in: ${checkInTime}`);
+    else if (checkOutTime) lines.push(`✅ Check-out: ${checkOutTime}`);
 
     lines.push(`🔗 https://earthystays.com${websiteUrl}`);
     if (brochureUrl) lines.push(`📄 Brochure (PDF): https://earthystays.com${brochureUrl}`);
@@ -192,7 +185,5 @@ export function buildAvailabilityShareMessage(
     }
   });
 
-  lines.push("");
-  lines.push("Let me know if you'd like to go ahead, or if you'd like to see other options!");
   return lines.join("\n");
 }

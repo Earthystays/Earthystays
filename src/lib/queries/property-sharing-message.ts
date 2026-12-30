@@ -147,37 +147,43 @@ export function buildAvailabilityShareMessage(
 
   // No "here are N options" framing and no numbered list — this is always a
   // single property now (staff asked for one-at-a-time sharing), so that
-  // scaffolding was just leftover noise. WhatsApp honors real blank lines
-  // and *bold* — it does not honor leading spaces as alignment, which is
-  // exactly what made the old layout read as a dense, misaligned block.
+  // scaffolding was just leftover noise. Structured emoji fields (name,
+  // location, type, price, availability, links) directly mirror a
+  // competitor's card-style message staff pointed to as the standard to
+  // match, minus the interactive Book Now/More Details buttons — those are
+  // WhatsApp Business API template buttons, a different send mechanism
+  // entirely from this plain pre-filled wa.me text, and staff said they
+  // don't need them anyway.
   selected.forEach(({ result: r, websiteUrl, displayName, brochureUrl }, i) => {
     const p = r.property;
     const override = opts?.priceOverrides?.[String(p.id)];
 
-    lines.push(`*${displayName}* (${p.code})`);
-    lines.push(`${p.location ? `${p.location} · ` : ""}${p.property_type} · up to ${p.max_guests} guests`);
-    lines.push("");
+    lines.push(`🏡 *${displayName}* (${p.code})`);
+    if (p.location) lines.push(`📍 ${p.location}`);
+    lines.push(`🛏️ ${p.property_type} · up to ${p.max_guests} guests`);
 
     if (override != null) {
-      const status = r.status === "available" ? "available for your dates" : "please check availability for your dates";
-      lines.push(`*${formatMoney(override)}/night* — ${status}`);
-      // A custom quote is, by definition, a price only this guest sees — the
-      // website keeps showing its own live/list price regardless, which
-      // reads as a bait-and-switch if the guest checks it without this
-      // context (flagged directly: guests were getting confused and not
-      // booking because of exactly this mismatch).
-      lines.push("This is your rate — the website shows our standard price, which doesn't apply to you.");
-    } else if (r.nightlyPrice == null) {
-      lines.push("Price pending — please check availability for your dates.");
-    } else {
+      lines.push(`💰 *${formatMoney(override)}/night*`);
+    } else if (r.nightlyPrice != null) {
       const total = r.totalPrice != null ? ` (${formatMoney(r.totalPrice)} total)` : "";
-      const status = r.status === "available" ? "available for your dates" : "please check availability for your dates";
-      lines.push(`*${formatMoney(r.nightlyPrice)}/night*${total} — ${status}`);
+      lines.push(`💰 *${formatMoney(r.nightlyPrice)}/night*${total}`);
     }
-    lines.push("");
+    if (override != null || r.nightlyPrice != null) {
+      lines.push(r.status === "available" ? "✅ Available for your dates" : "☑️ Please check availability for your dates");
+    } else {
+      lines.push("☑️ Price pending — please check availability for your dates");
+    }
+    // A custom quote is, by definition, a price only this guest sees — the
+    // website keeps showing its own live/list price regardless, which reads
+    // as a bait-and-switch if the guest checks it without this context
+    // (flagged directly: guests were getting confused and not booking
+    // because of exactly this mismatch).
+    if (override != null) {
+      lines.push("ℹ️ This is your rate — the website shows our standard price, which doesn't apply to you.");
+    }
 
-    lines.push(`View photos & details: https://earthystays.com${websiteUrl}`);
-    if (brochureUrl) lines.push(`Brochure (PDF): https://earthystays.com${brochureUrl}`);
+    lines.push(`🔗 https://earthystays.com${websiteUrl}`);
+    if (brochureUrl) lines.push(`📄 Brochure (PDF): https://earthystays.com${brochureUrl}`);
 
     if (i < selected.length - 1) {
       lines.push("");

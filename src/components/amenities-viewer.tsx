@@ -17,42 +17,28 @@ export function AmenitiesViewer({ items }: { items: Item[] }) {
   const hasMore = items.length > PREVIEW;
   const grouped = groupAmenitiesByCategory(items);
 
-  /* Inline preview, grouped rather than flat: take whole categories in
-     priority order until we have roughly PREVIEW amenities, so the preview
-     reads as "Pool & wellness: a, b · Outdoor: c, d" instead of an
-     unexplained top-8. Always shows at least the first category. */
-  const previewGroups: typeof grouped = [];
-  let shown = 0;
-  for (const group of grouped) {
-    if (previewGroups.length > 0 && shown >= PREVIEW) break;
-    previewGroups.push(group);
-    shown += group.items.length;
-  }
+  /* Flat preview (category order, not grouped into per-category sub-grids):
+     a category with only one or two items would otherwise leave the rest of
+     its grid row empty, breaking the dense, evenly aligned look. Category
+     headers are reserved for the "view all" modal, where every section has
+     room to stand on its own. */
+  const preview = grouped.flatMap((g) => g.items).slice(0, PREVIEW);
 
   return (
     <div>
-      <div className="space-y-7">
-        {previewGroups.map(({ category, items: catItems }) => (
-          <section key={category}>
-            <h3 className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
-              {category}
-            </h3>
-            <ul className="mt-3 grid grid-cols-2 gap-x-5 gap-y-4 sm:grid-cols-3 lg:grid-cols-4">
-              {catItems.map((it) => (
-                <li
-                  key={it.name}
-                  className="flex items-center gap-3 text-sm text-foreground"
-                >
-                  <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-card">
-                    {it.icon}
-                  </span>
-                  <span className="leading-snug">{it.name}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
+      <ul className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3 lg:grid-cols-4">
+        {preview.map((it) => (
+          <li
+            key={it.name}
+            className="flex items-center gap-3 text-sm text-foreground"
+          >
+            <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-card">
+              {it.icon}
+            </span>
+            <span className="leading-snug">{it.name}</span>
+          </li>
         ))}
-      </div>
+      </ul>
 
       {hasMore && (
         <Dialog>

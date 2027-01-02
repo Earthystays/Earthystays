@@ -1,4 +1,5 @@
 import { notFound, permanentRedirect } from "next/navigation";
+import { areaName, placeLabel } from "@/lib/place";
 import Link from "next/link";
 import type { Metadata } from "next";
 import type { Villa } from "@/lib/types";
@@ -107,8 +108,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 function buildVillaTitle(villa: Villa): string {
   const propertyWord = villa.type === "apartment" ? "Apartment" : "Villa";
   const state = villa.state ?? getStateBySlug(villa.destinationSlug)?.name;
-  const area = villa.city ?? state;
-  const place = area && state && area !== state ? `${area}, ${state}` : area ?? state ?? "India";
+  const place = placeLabel({ ...villa, state }) || "India";
   return `${villa.name} – ${villa.bedrooms}BHK ${propertyWord} in ${place} | Earthy Stays`;
 }
 
@@ -121,7 +121,7 @@ function buildVillaTitle(villa: Villa): string {
 function buildVillaDescription(villa: Villa): string {
   const propertyWord = villa.type === "apartment" ? "apartment" : "villa";
   const state = villa.state ?? getStateBySlug(villa.destinationSlug)?.name;
-  const area = villa.city ?? state ?? "India";
+  const area = areaName(villa) ?? state ?? "India";
   const amenities = (villa.amenities ?? []).map((a) => a.toLowerCase());
   const hasPrivatePool = amenities.some((a) => a.includes("private pool"));
   const hasAnyPool = hasPrivatePool || amenities.some((a) => a.includes("pool"));
@@ -337,7 +337,7 @@ export async function PropertyDetail({ slug }: { slug: string }) {
             </h1>
             <p className="mt-1 inline-flex items-center gap-1 text-sm text-muted-foreground sm:text-base">
               <MapPin className="h-3.5 w-3.5 text-terracotta" />
-              {villa.city ? `${villa.city}, ` : ""}{state?.name}
+              {placeLabel({ ...villa, state: state?.name })}
             </p>
             {villa.reviewCount > 0 && (
               <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
@@ -538,7 +538,7 @@ export async function PropertyDetail({ slug }: { slug: string }) {
           <Section id="location" title="Location">
             {(villa.city || villa.state) && (
               <p className="text-sm text-foreground">
-                {[villa.city, villa.state].filter(Boolean).join(", ")}
+                {placeLabel(villa)}
               </p>
             )}
             <p className="mt-2 text-muted-foreground">{villa.locationNote}</p>

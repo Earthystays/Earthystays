@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { placeLabel } from "@/lib/place";
 import { Star, MapPin, ArrowUpRight, DoorOpen, BedDouble } from "lucide-react";
 import type { Villa } from "@/lib/types";
 import { formatNight } from "@/lib/format";
@@ -27,8 +28,7 @@ export function PropertyBrowseCard({
   inWishlist?: boolean;
 }) {
   const isHostel = villa.type === "hostel";
-  const location =
-    villa.city && villa.state ? `${villa.city}, ${villa.state}` : villa.state || "";
+  const location = placeLabel(villa);
   const units = getUnits(villa);
   const typeCount = units.length;
   const startFrom = startingFromPrice(villa);

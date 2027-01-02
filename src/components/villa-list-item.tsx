@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { placeLabel } from "@/lib/place";
 import Image from "next/image";
 import {
   Star,
@@ -245,8 +246,7 @@ export function VillaListItem({
           >
             <MapPin className={`h-4 w-4 shrink-0 ${fx ? "text-gold" : ""}`} strokeWidth={1.6} />
             <span className="truncate">
-              {villa.city ? `${villa.city}, ` : ""}
-              {villa.state}
+              {placeLabel(villa)}
             </span>
           </div>
 

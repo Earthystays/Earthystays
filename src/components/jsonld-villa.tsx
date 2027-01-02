@@ -1,4 +1,5 @@
 import type { Villa } from "@/lib/types";
+import { areaName } from "@/lib/place";
 import { getStateBySlug } from "@/lib/data/locations";
 import { getAverageRating, getReviewsByVilla } from "@/lib/data/reviews";
 import { propertyUrl } from "@/lib/property-url";
@@ -55,7 +56,7 @@ export function VillaJsonLd({ villa }: { villa: Villa }) {
     telephone: "+91-9657100004",
     address: {
       "@type": "PostalAddress",
-      addressLocality: villa.city,
+      addressLocality: areaName(villa),
       addressRegion: state?.name,
       addressCountry: "IN",
     },

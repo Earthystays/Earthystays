@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { placeLabel } from "@/lib/place";
 import { Star, Users, BedDouble, MapPin, ArrowUpRight } from "lucide-react";
 import type { Villa } from "@/lib/types";
 import { formatNight } from "@/lib/format";
@@ -18,10 +19,7 @@ export function VillaCard({
 }) {
   // Build the display location from villa fields directly — keeps this
   // component client-safe (no fs-dependent imports through location lookups).
-  const location =
-    villa.city && villa.state
-      ? `${villa.city}, ${villa.state}`
-      : villa.state || "";
+  const location = placeLabel(villa);
 
   return (
     <Link

@@ -1,10 +1,11 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Cormorant_Garamond, Karla, Manrope, Playfair_Display } from "next/font/google";
 import "./globals.css";
 import { SiteChrome } from "@/components/site-chrome";
 import { Toaster } from "@/components/ui/sonner";
 import { AnalyticsScripts } from "@/components/analytics-scripts";
 import { HideBrokenImages } from "@/components/hide-broken-images";
+import { PwaRegister } from "@/components/pwa-register";
 import { getCurrentUser } from "@/lib/session";
 import { getCityIndex, getHotels, getHostels } from "@/lib/data/villas";
 import { getTopCityByState } from "@/lib/data/locations";
@@ -86,6 +87,24 @@ export const metadata: Metadata = {
     ],
     apple: "/icon-192.png",
   },
+  // iOS only honors "Add to Home Screen" app-mode via these, not the web
+  // manifest — without them the icon opens inside Safari's browser chrome
+  // instead of as a standalone app.
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "Earthy Stays",
+  },
+  // Next 16 emits only the modern "mobile-web-app-capable" meta for
+  // appleWebApp.capable; older iOS Safari (pre-17) still needs the
+  // "apple-" prefixed tag to open as standalone instead of in Safari chrome.
+  other: {
+    "apple-mobile-web-app-capable": "yes",
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#3E4A3A",
 };
 
 export default async function RootLayout({
@@ -122,6 +141,7 @@ export default async function RootLayout({
         <Toaster richColors position="top-center" />
         <AnalyticsScripts />
         <HideBrokenImages />
+        <PwaRegister />
       </body>
     </html>
   );

@@ -33,7 +33,36 @@ export async function writeJson<T>(filename: string, data: T): Promise<void> {
 }
 
 export async function appendJson<T>(filename: string, item: T): Promise<void> {
-  const existing = await readJson<T[]>(filename, []);
-  existing.unshift(item); // newest first
-  await writeJson(filename, existing);
+  await withFileLock(filename, async () => {
+    const existing = await readJson<T[]>(filename, []);
+    existing.unshift(item); // newest first
+    await writeJson(filename, existing);
+  });
+}
+
+const fileLocks = new Map<string, Promise<unknown>>();
+
+/**
+ * Serializes read-modify-write sequences against the same file within this
+ * process. `writeJson`'s atomic rename only guarantees a reader never sees a
+ * half-written file — it says nothing about two concurrent callers who each
+ * read the old contents, mutate their own copy, and write it back: whichever
+ * write lands last silently discards the other's change (e.g. two wishlist
+ * toggles for different villas landing close together, reproduced
+ * 2027-01-02). Wrap the whole read-mutate-write critical section per file so
+ * concurrent callers queue instead of racing.
+ */
+export async function withFileLock<T>(filename: string, fn: () => Promise<T>): Promise<T> {
+  const prior = fileLocks.get(filename) ?? Promise.resolve();
+  const run = prior.then(fn, fn);
+  // Swallow rejections in the chain itself (not in what callers observe) so
+  // one failed mutation doesn't wedge every later caller for this file.
+  fileLocks.set(
+    filename,
+    run.then(
+      () => undefined,
+      () => undefined,
+    ),
+  );
+  return run;
 }

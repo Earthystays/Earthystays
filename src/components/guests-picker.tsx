@@ -46,12 +46,48 @@ export function GuestsPicker({
   plainCounts = false,
 }: Props) {
   const [open, setOpen] = useState(false);
+  const [desktopRight, setDesktopRight] = useState<number | undefined>(undefined);
   const [draft, setDraft] = useState<Guests>(value);
+  const [isMobile, setIsMobile] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
 
   function toggle() {
-    setOpen((o) => !o);
+    setOpen((o) => {
+      if (!o && !isMobile) {
+        // Anchor the popover's right edge to the trigger's right edge, so it
+        // opens near the control instead of dead-center of the whole screen
+        // (which looked disconnected/floating when the trigger sits in a
+        // right-hand sidebar). Vertical centering + the max-height clamp
+        // below still guarantee it never overflows the viewport.
+        const rect = ref.current?.getBoundingClientRect();
+        if (rect) setDesktopRight(document.documentElement.clientWidth - rect.right);
+      }
+      return !o;
+    });
   }
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 640px)");
+    const update = () => setIsMobile(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+
+  useEffect(() => {
+    // The compact trigger is often used inside a mobile bottom sheet, which
+    // animates with a CSS transform — that makes the sheet itself the
+    // containing block for any `position: fixed` descendant, so the
+    // fixed/centered desktop popover would render relative to the sheet
+    // instead of the real viewport. Keep mobile anchored in normal flow
+    // (absolute, below the trigger) and just scroll it into view instead.
+    if (!open || !isMobile) return;
+    const id = window.setTimeout(() => {
+      panelRef.current?.scrollIntoView({ behavior: "instant", block: "end" });
+    }, 50);
+    return () => window.clearTimeout(id);
+  }, [open, isMobile]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional: prime local draft from parent value on open
@@ -126,14 +162,23 @@ export function GuestsPicker({
 
       {open && (
         <div
-          style={{
-            position: "fixed",
-            top: "50%",
-            left: "50%",
-            transform: "translate(-50%, -50%)",
-            maxHeight: "calc(100vh - 6rem)",
-          }}
-          className="z-50 flex w-[360px] max-w-[calc(100vw-2rem)] flex-col overflow-y-auto rounded-2xl border border-border/60 bg-card shadow-2xl"
+          ref={panelRef}
+          style={
+            !isMobile
+              ? {
+                  position: "fixed",
+                  right: desktopRight,
+                  top: "50%",
+                  transform: "translateY(-50%)",
+                  maxHeight: "calc(100vh - 6rem)",
+                }
+              : undefined
+          }
+          className={`z-50 flex flex-col overflow-y-auto rounded-2xl border border-border/60 bg-card shadow-2xl ${
+            !isMobile
+              ? "w-[360px] max-w-[calc(100vw-2rem)]"
+              : "absolute left-0 right-0 top-full mt-3 max-h-[70vh] w-auto"
+          }`}
         >
           <div className="grid divide-y divide-border/60">
             <StepperRow

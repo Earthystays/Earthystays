@@ -118,12 +118,12 @@ export default function PartnerPage() {
               reservations@earthyrooms.com
             </a>
             <TrackedTelLink
-              href="tel:+919657100004"
+              href="tel:+919728100002"
               source="partner-page"
               className="inline-flex items-center gap-2 text-sm text-foreground hover:text-terracotta"
             >
               <Phone className="h-4 w-4 text-terracotta" />
-              +91 9657100004
+              +91 9728100002
             </TrackedTelLink>
             <TrackedTelLink
               href="tel:+919657200004"

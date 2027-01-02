@@ -34,7 +34,7 @@ export default function PrivacyPage() {
             <a href="mailto:reservations@earthyrooms.com" className="underline">
               reservations@earthyrooms.com
             </a>{" "}
-            or +91 9657100004 / +91 9657200004.
+            or +91 9728100002 / +91 9657200004.
           </p>
         </section>
 
@@ -285,7 +285,7 @@ export default function PrivacyPage() {
             <a href="mailto:reservations@earthyrooms.com" className="underline">
               reservations@earthyrooms.com
             </a>
-            , +91 9657100004, B-4, Calaco Nest, Candolim, Goa 403515.
+            , +91 9728100002, B-4, Calaco Nest, Candolim, Goa 403515.
           </p>
         </section>
 
@@ -298,7 +298,7 @@ export default function PrivacyPage() {
             <a href="mailto:reservations@earthyrooms.com" className="underline">
               reservations@earthyrooms.com
             </a>{" "}
-            or call +91 9657100004.
+            or call +91 9728100002.
           </p>
         </section>
       </div>

@@ -31,7 +31,7 @@ export function OrganizationJsonLd() {
     image: "https://earthystays.com/opengraph-image.jpg",
     description:
       "Curated villa rentals across India — Goa beachfront homes, hill retreats, heritage stays. Private pools, full staff, unforgettable stays.",
-    telephone: "+91-9657100004",
+    telephone: "+91-9728100002",
     email: "reservations@earthyrooms.com",
     address: {
       "@type": "PostalAddress",

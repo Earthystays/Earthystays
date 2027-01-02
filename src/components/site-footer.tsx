@@ -27,8 +27,8 @@ export function SiteFooter() {
             <Link href="mailto:reservations@earthyrooms.com" className="inline-flex items-center gap-2.5 hover:text-foreground break-all">
               <Mail className="h-4 w-4 shrink-0" /> reservations@earthyrooms.com
             </Link>
-            <TrackedTelLink href="tel:+919657100004" source="footer" className="inline-flex items-center gap-2.5 hover:text-foreground">
-              <Phone className="h-4 w-4 shrink-0" /> +91 9657100004
+            <TrackedTelLink href="tel:+919728100002" source="footer" className="inline-flex items-center gap-2.5 hover:text-foreground">
+              <Phone className="h-4 w-4 shrink-0" /> +91 9728100002
             </TrackedTelLink>
             {/* Second line kept on its own tracking source so the two numbers
                 stay distinguishable in the Contact event. */}

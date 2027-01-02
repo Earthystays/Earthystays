@@ -53,7 +53,7 @@ export function VillaJsonLd({ villa }: { villa: Villa }) {
     description: villa.description || villa.tagline,
     url,
     image: images.length > 0 ? images : undefined,
-    telephone: "+91-9657100004",
+    telephone: "+91-9728100002",
     address: {
       "@type": "PostalAddress",
       addressLocality: areaName(villa),

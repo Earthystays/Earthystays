@@ -255,7 +255,7 @@ export default function TermsPage() {
             <a href="mailto:reservations@earthyrooms.com" className="underline">
               reservations@earthyrooms.com
             </a>{" "}
-            or call +91 9657100004.
+            or call +91 9728100002.
           </p>
         </section>
       </div>

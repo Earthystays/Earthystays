@@ -1,8 +1,8 @@
 import { Phone } from "lucide-react";
 import { TrackedTelLink } from "@/components/tracked-tel-link";
 
-const PHONE_E164 = "+919657100004";
-const PHONE_DISPLAY = "+91 9657100004";
+const PHONE_E164 = "+919728100002";
+const PHONE_DISPLAY = "+91 9728100002";
 const PHONE_2_E164 = "+919657200004";
 const PHONE_2_DISPLAY = "+91 9657200004";
 

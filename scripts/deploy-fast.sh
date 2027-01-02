@@ -13,17 +13,25 @@
 # runs a build; it only reloads PM2 against pre-built files.
 #
 # What it does:
-#   1. Pulls the VPS's real .env.local / .env.production down so the local
+#   1. On the VPS: git pull (keeps the source tree in sync for reference,
+#      and lands any newly-tracked files under public/ *before* the rsync
+#      below touches that directory — see note at that step), npm install
+#      only if package.json/lock changed.
+#   2. Pulls the VPS's real .env.local / .env.production down so the local
 #      build bakes in the correct NEXT_PUBLIC_* values (not your own dev
 #      env) — then restores your local env files afterward.
-#   2. Builds locally.
-#   3. rsyncs .next/ (full mirror, stale chunks removed) and public/
+#   3. Builds locally.
+#   4. rsyncs .next/ (full mirror, stale chunks removed) and public/
 #      (excluding public/uploads — live user data that only exists on the
-#      VPS) to the server.
-#   4. On the VPS: git pull (keeps the source tree in sync for reference),
-#      npm install only if package.json/lock changed, then a zero-downtime
-#      pm2 reload. No build runs there.
-#   5. Health-checks the reload: polls `pm2` status + a local curl on the
+#      VPS) to the server. This must run AFTER the git pull above: a
+#      commit that adds a new file under public/ (e.g. public/sw.js)
+#      would otherwise land on the VPS as an untracked file via rsync
+#      first, then make the next deploy's git pull fail with "untracked
+#      working tree files would be overwritten by merge" (reproduced
+#      2027-01-02) — pulling first means git creates the file as tracked,
+#      so rsync is just updating bytes in an already-tracked path.
+#   5. On the VPS: a zero-downtime pm2 reload. No build runs there.
+#   6. Health-checks the reload: polls `pm2` status + a local curl on the
 #      VPS until earthystays is "online" and actually answering HTTP
 #      requests. `pm2 reload` can fail quietly (reproduced 2027-01-02: a
 #      stale-pid conflict left the process dead while the command still
@@ -50,6 +58,16 @@ fi
 
 echo "→ Pushing local commits (if any)..."
 git push origin main
+
+echo "→ Syncing the VPS's source tree + dependencies (no build runs there)..."
+ssh "$REMOTE_HOST" "cd '$REMOTE_DIR' && \
+  echo '  pulling source...' && git pull --ff-only && \
+  if git diff --quiet HEAD@{1} HEAD -- package.json package-lock.json; then \
+    echo '  dependencies unchanged, skipping npm install'; \
+  else \
+    echo '  package.json changed — installing dependencies...'; \
+    npm install --omit=dev; \
+  fi"
 
 ENV_BACKUP_DIR="$(mktemp -d)"
 cleanup() {
@@ -82,15 +100,8 @@ rsync -az --delete .next/ "${REMOTE_HOST}:${REMOTE_DIR}/.next/"
 echo "→ Syncing public/ to the VPS (excluding uploads — live data stays put)..."
 rsync -az --exclude "uploads/" public/ "${REMOTE_HOST}:${REMOTE_DIR}/public/"
 
-echo "→ Syncing the VPS's source tree + dependencies (no build runs there)..."
+echo "→ Reloading the VPS process..."
 ssh "$REMOTE_HOST" "cd '$REMOTE_DIR' && \
-  echo '  pulling source...' && git pull --ff-only && \
-  if git diff --quiet HEAD@{1} HEAD -- package.json package-lock.json; then \
-    echo '  dependencies unchanged, skipping npm install'; \
-  else \
-    echo '  package.json changed — installing dependencies...'; \
-    npm install --omit=dev; \
-  fi && \
   echo '  reloading PM2 (zero downtime)...' && \
   pm2 reload earthystays --update-env && \
   echo '  waiting for earthystays to come back healthy...' && \

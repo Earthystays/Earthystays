@@ -563,7 +563,7 @@ export function NewVillaForm({
                 <Input name="bedrooms" type="number" min={1} required defaultValue={v?.bedrooms ?? "4"} />
               </Field>
               <Field name="bathrooms" label="Bathrooms" error={state.fieldErrors?.bathrooms}>
-                <Input name="bathrooms" type="number" min={1} required defaultValue={v?.bathrooms ?? "4"} />
+                <Input name="bathrooms" type="number" min={1} step={0.5} required defaultValue={v?.bathrooms ?? "4"} />
               </Field>
               <Field name="maxGuests" label="Max guests" error={state.fieldErrors?.maxGuests}>
                 <Input name="maxGuests" type="number" min={1} required defaultValue={v?.maxGuests ?? "8"} />

@@ -25,7 +25,7 @@ const VillaSchema = z.object({
   destinationSlug: z.string().min(2),
   collections: z.array(z.string()).default([]),
   bedrooms: z.coerce.number().int().min(1).max(40),
-  bathrooms: z.coerce.number().int().min(1).max(40),
+  bathrooms: z.coerce.number().multipleOf(0.5).min(1).max(40),
   maxGuests: z.coerce.number().int().min(1).max(80),
   pricePerNight: z.coerce.number().int().min(1000),
   rating: z.coerce.number().min(0).max(5).default(4.8),

@@ -271,7 +271,8 @@ export async function PropertyDetail({ slug }: { slug: string }) {
   // Build the tabs based on what content actually exists for this villa
   const tabs: DetailTab[] = [{ id: "overview", label: "Overview" }];
   if (villa.video) tabs.push({ id: "video", label: "Video tour" });
-  if (villa.highlights.length > 0) tabs.push({ id: "highlights", label: "Why you'll love it" });
+  const SHOW_HIGHLIGHTS = false; // "Why you'll love it" hidden for now
+  if (SHOW_HIGHLIGHTS && villa.highlights.length > 0) tabs.push({ id: "highlights", label: "Why you'll love it" });
   tabs.push({ id: "spaces", label: spacesLabel });
   tabs.push({ id: "amenities", label: "Amenities" });
   tabs.push({ id: "meals", label: "Meals" });
@@ -394,7 +395,7 @@ export async function PropertyDetail({ slug }: { slug: string }) {
           )}
 
           {/* WHY YOU'LL LOVE IT — driven purely by villa.highlights */}
-          {villa.highlights.length > 0 && (
+          {SHOW_HIGHLIGHTS && villa.highlights.length > 0 && (
             <Section
               id="highlights"
               title="Why you&apos;ll love it"
@@ -596,8 +597,8 @@ export async function PropertyDetail({ slug }: { slug: string }) {
               ) : (
                 <>
                   <Faq question="What are the check-in and check-out times?">
-                    {villa.houseRules.find((r) => r.toLowerCase().includes("check"))
-                      ?? "Standard check-in is 2pm, check-out is 11am. Early or late requests can be made through our concierge."}
+                    {villa.houseRules.filter((r) => /^check[- ]?(in|out)\b/i.test(r)).join(" · ")
+                      || "Standard check-in is 2pm, check-out is 11am. Early or late requests can be made through our concierge."}
                   </Faq>
                   <Faq question="Are pets allowed?">
                     {petsAllowed
@@ -615,15 +616,6 @@ export async function PropertyDetail({ slug }: { slug: string }) {
                       : chefAvailable
                         ? "An in-house chef is included. Breakfast, lunch and dinner are prepared on request; groceries are billed at cost."
                         : "Meals are not included by default — the villa has a full kitchen. We can arrange a cook on request."}
-                  </Faq>
-                  <Faq question="How do I book?">
-                    Send an inquiry with your dates and group size through the form on this page (or the
-                    Plan a stay button in the header). A concierge planner will confirm pricing and
-                    availability within a few hours.
-                  </Faq>
-                  <Faq question="Is there a security deposit?">
-                    A refundable security deposit may apply for some properties — our concierge will
-                    share the exact amount when confirming your stay.
                   </Faq>
                 </>
               )}

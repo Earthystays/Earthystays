@@ -23,6 +23,12 @@
 #   4. On the VPS: git pull (keeps the source tree in sync for reference),
 #      npm install only if package.json/lock changed, then a zero-downtime
 #      pm2 reload. No build runs there.
+#   5. Health-checks the reload: polls `pm2` status + a local curl on the
+#      VPS until earthystays is "online" and actually answering HTTP
+#      requests. `pm2 reload` can fail quietly (reproduced 2027-01-02: a
+#      stale-pid conflict left the process dead while the command still
+#      printed success) — this step makes that loud and fails the deploy
+#      instead of reporting "complete" for a site that's actually down.
 #
 # Data (data/*.json) and uploads (public/uploads/*) are never touched.
 
@@ -86,6 +92,22 @@ ssh "$REMOTE_HOST" "cd '$REMOTE_DIR' && \
     npm install --omit=dev; \
   fi && \
   echo '  reloading PM2 (zero downtime)...' && \
-  pm2 reload earthystays --update-env"
+  pm2 reload earthystays --update-env && \
+  echo '  waiting for earthystays to come back healthy...' && \
+  ok=0 && \
+  for i in \$(seq 1 20); do \
+    status=\$(pm2 jlist | jq -r '.[] | select(.name==\"earthystays\") | .pm2_env.status'); \
+    if [ \"\$status\" = 'online' ] && curl -sf -o /dev/null http://localhost:3000/; then \
+      ok=1; break; \
+    fi; \
+    sleep 1; \
+  done && \
+  if [ \"\$ok\" != 1 ]; then \
+    echo '✗ Health check failed — earthystays is not responding after reload.' >&2; \
+    echo '  pm2 status:' >&2; pm2 jlist | jq -r '.[] | select(.name==\"earthystays\") | \"  status=\" + .pm2_env.status + \" restarts=\" + (.pm2_env.restart_time | tostring)' >&2; \
+    echo '  recent error log:' >&2; pm2 logs earthystays --err --lines 20 --nostream >&2; \
+    exit 1; \
+  fi && \
+  echo '  ✓ earthystays is online and answering http://localhost:3000/'"
 
-echo "✓ Deploy complete — built locally, VPS only reloaded."
+echo "✓ Deploy complete — built locally, VPS reloaded and health-checked."

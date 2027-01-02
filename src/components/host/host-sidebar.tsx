@@ -96,7 +96,7 @@ export function HostSidebar({
             Our team is here when you need us.
           </p>
           <Link
-            href="https://wa.me/919657200004?text=Hi%20Earthy%20Stays%20concierge%20%E2%80%94%20host%20support"
+            href="https://wa.me/919728100002?text=Hi%20Earthy%20Stays%20concierge%20%E2%80%94%20host%20support"
             target="_blank"
             className="mt-3 flex items-center justify-center gap-2 rounded-full border border-border bg-background px-4 py-2 text-sm font-medium hover:bg-muted/50"
           >

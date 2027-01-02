@@ -6,7 +6,7 @@ import { WhatsAppIcon } from "@/components/icons";
 import { TrackedWhatsAppLink } from "@/components/tracked-whatsapp-link";
 import { formatINR } from "@/lib/format";
 
-const PHONE_E164 = "919657200004";
+const PHONE_E164 = "919728100002";
 
 function waLink(message: string) {
   return `https://wa.me/${PHONE_E164}?text=${encodeURIComponent(message)}`;

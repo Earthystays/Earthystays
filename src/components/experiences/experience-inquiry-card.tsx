@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { formatINR } from "@/lib/format";
 
-const WHATSAPP_E164 = "919657200004";
+const WHATSAPP_E164 = "919728100002";
 
 function WhatsAppGlyph({ className }: { className?: string }) {
   return (

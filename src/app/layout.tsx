@@ -85,7 +85,11 @@ export const metadata: Metadata = {
       { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
       { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
     ],
-    apple: "/icon-192.png",
+    // A dedicated opaque (sand-background) flatten of the brand mark — the
+    // plain icon-*.png files are ~70% transparent, and iOS fills transparent
+    // regions of a home-screen icon with solid black instead of compositing
+    // them, which is the black box reported on the installed PWA icon.
+    apple: "/apple-touch-icon.png",
   },
   // iOS only honors "Add to Home Screen" app-mode via these, not the web
   // manifest — without them the icon opens inside Safari's browser chrome

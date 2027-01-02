@@ -5,6 +5,10 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+/** Minimum horizontal drag (px) before a touch gesture counts as a swipe
+ *  rather than an incidental vertical-scroll wobble. */
+const SWIPE_THRESHOLD_PX = 40;
+
 export type HeroSlide = {
   image: { src: string; alt: string };
   /** Optional video that replaces the image when set. Must be a direct
@@ -19,10 +23,40 @@ export type HeroSlide = {
 
 const ROTATE_MS = 6500;
 
+function SlideDots({
+  count,
+  active,
+  onSelect,
+  className = "",
+}: {
+  count: number;
+  active: number;
+  onSelect: (idx: number) => void;
+  className?: string;
+}) {
+  return (
+    <div className={`flex items-center gap-2.5 ${className}`}>
+      {Array.from({ length: count }, (_, idx) => (
+        <button
+          key={idx}
+          onClick={() => onSelect(idx)}
+          aria-label={`Go to slide ${idx + 1}`}
+          className={`rounded-full transition-all ${
+            idx === active
+              ? "h-2.5 w-2.5 bg-white ring-2 ring-white/40"
+              : "h-2 w-2 bg-white/55 hover:bg-white/80"
+          }`}
+        />
+      ))}
+    </div>
+  );
+}
+
 export function HeroSlider({ slides }: { slides: HeroSlide[] }) {
   const [i, setI] = useState(0);
   const playing = useRef(true);
   const last = useRef(0);
+  const touchStartX = useRef<number | null>(null);
 
   useEffect(() => {
     if (slides.length < 2) return;
@@ -48,6 +82,18 @@ export function HeroSlider({ slides }: { slides: HeroSlide[] }) {
       }}
       onMouseLeave={() => {
         playing.current = true;
+      }}
+      onTouchStart={(e) => {
+        touchStartX.current = e.touches[0]?.clientX ?? null;
+      }}
+      onTouchEnd={(e) => {
+        const startX = touchStartX.current;
+        touchStartX.current = null;
+        if (startX === null) return;
+        const endX = e.changedTouches[0]?.clientX ?? startX;
+        const delta = endX - startX;
+        if (Math.abs(delta) < SWIPE_THRESHOLD_PX) return;
+        goto(delta < 0 ? i + 1 : i - 1);
       }}
     >
       {slides.map((s, idx) => (
@@ -89,11 +135,11 @@ export function HeroSlider({ slides }: { slides: HeroSlide[] }) {
                 toggle which one shows) so only slide 0 may be an H1 — the
                 rest become H2s or the page ships with N H1s. */}
             {idx === 0 ? (
-              <h1 className="mt-3 max-w-3xl font-display text-3xl leading-[1.1] sm:text-4xl md:text-5xl lg:text-[56px]">
+              <h1 className="mt-3 max-w-3xl font-display text-[clamp(34px,8.5vw,38px)] leading-[1.1] sm:text-4xl md:text-5xl lg:text-[56px]">
                 {s.title}
               </h1>
             ) : (
-              <h2 className="mt-3 max-w-3xl font-display text-3xl leading-[1.1] sm:text-4xl md:text-5xl lg:text-[56px]">
+              <h2 className="mt-3 max-w-3xl font-display text-[clamp(34px,8.5vw,38px)] leading-[1.1] sm:text-4xl md:text-5xl lg:text-[56px]">
                 {s.title}
               </h2>
             )}
@@ -119,32 +165,28 @@ export function HeroSlider({ slides }: { slides: HeroSlide[] }) {
           <button
             onClick={() => goto(i - 1)}
             aria-label="Previous slide"
-            className="absolute left-4 top-1/2 z-10 -translate-y-1/2 rounded-full border border-white/50 bg-black/20 p-3 text-white backdrop-blur transition-colors hover:bg-black/40 md:left-8"
+            className="absolute left-4 top-1/2 z-10 hidden -translate-y-1/2 rounded-full border border-white/50 bg-black/20 p-3 text-white backdrop-blur transition-colors hover:bg-black/40 md:block md:left-8"
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
           <button
             onClick={() => goto(i + 1)}
             aria-label="Next slide"
-            className="absolute right-4 top-1/2 z-10 -translate-y-1/2 rounded-full border border-white/50 bg-black/20 p-3 text-white backdrop-blur transition-colors hover:bg-black/40 md:right-8"
+            className="absolute right-4 top-1/2 z-10 hidden -translate-y-1/2 rounded-full border border-white/50 bg-black/20 p-3 text-white backdrop-blur transition-colors hover:bg-black/40 md:block md:right-8"
           >
             <ChevronRight className="h-5 w-5" />
           </button>
 
-          <div className="absolute bottom-16 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2.5 md:bottom-32">
-            {slides.map((_, idx) => (
-              <button
-                key={idx}
-                onClick={() => goto(idx)}
-                aria-label={`Go to slide ${idx + 1}`}
-                className={`rounded-full transition-all ${
-                  idx === i
-                    ? "h-2.5 w-2.5 bg-white ring-2 ring-white/40"
-                    : "h-2 w-2 bg-white/55 hover:bg-white/80"
-                }`}
-              />
-            ))}
-          </div>
+          {/* Positioned below the CTA with comfortable, consistent spacing
+              on mobile; unchanged position on desktop. A single shared
+              instance (rather than one per slide) so it never double-
+              renders during the crossfade between slides. */}
+          <SlideDots
+            count={slides.length}
+            active={i}
+            onSelect={goto}
+            className="absolute bottom-16 left-1/2 z-10 -translate-x-1/2 md:bottom-32"
+          />
         </>
       )}
     </section>

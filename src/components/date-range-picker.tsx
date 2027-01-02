@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { DayPicker, type DateRange } from "react-day-picker";
 import "react-day-picker/style.css";
 import { format } from "date-fns";
@@ -30,9 +31,15 @@ export function DateRangePicker({
   const [desktopRight, setDesktopRight] = useState<number | undefined>(undefined);
   const [draft, setDraft] = useState<DateRange | undefined>(value);
   const [isMobile, setIsMobile] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const popoverRef = useRef<HTMLDivElement>(null);
   const popoverPanelRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional: document.body only exists client-side, so the portal target can't be known until after mount
+    setMounted(true);
+  }, []);
 
   function toggle() {
     setOpen((o) => {
@@ -77,8 +84,13 @@ export function DateRangePicker({
   useEffect(() => {
     if (!open) return;
     function onClick(e: MouseEvent) {
-      const el = popoverRef.current;
-      if (el && !el.contains(e.target as Node)) setOpen(false);
+      const target = e.target as Node;
+      // The desktop panel is portaled to document.body (see the render
+      // below), so it's no longer a DOM descendant of popoverRef. Treat a
+      // click inside either as "inside".
+      if (popoverRef.current?.contains(target)) return;
+      if (popoverPanelRef.current?.contains(target)) return;
+      setOpen(false);
     }
     function onEsc(e: KeyboardEvent) {
       if (e.key === "Escape") setOpen(false);
@@ -104,6 +116,71 @@ export function DateRangePicker({
   today.setHours(0, 0, 0, 0);
 
   const nights = value?.from && value?.to ? nightsBetween(value.from, value.to) : 0;
+
+  const panelContent = (
+    <>
+      {/* Compact summary header — CHECK-IN / CHECK-OUT */}
+      <div className="grid shrink-0 grid-cols-2 gap-3 border-b border-border/60 bg-muted/20 px-4 py-3 sm:px-5">
+        <div>
+          <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+            Check-in
+          </p>
+          <p className="mt-0.5 text-sm font-medium text-foreground">
+            {draft?.from ? format(draft.from, "d MMM yyyy") : "Select date"}
+          </p>
+        </div>
+        <div className="border-l border-border/60 pl-3">
+          <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+            Check-out
+          </p>
+          <p className="mt-0.5 text-sm font-medium text-foreground">
+            {draft?.to ? format(draft.to, "d MMM yyyy") : "Select date"}
+          </p>
+        </div>
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-5">
+        <DayPicker
+          mode="range"
+          numberOfMonths={isMobile ? 1 : 2}
+          weekStartsOn={1}
+          selected={draft}
+          onSelect={setDraft}
+          disabled={{ before: today }}
+          modifiers={{ weekend: { dayOfWeek: [0, 6] } }}
+          modifiersClassNames={{ weekend: "rdp-weekend" }}
+          classNames={{
+            months: "rdp-months flex flex-row flex-nowrap gap-8",
+          }}
+          components={{
+            Chevron: ({ orientation }) =>
+              orientation === "left" ? (
+                <ChevronLeft className="h-4 w-4" />
+              ) : (
+                <ChevronRight className="h-4 w-4" />
+              ),
+          }}
+        />
+      </div>
+
+      <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border/60 bg-muted/30 px-4 py-3">
+        <button
+          type="button"
+          onClick={clear}
+          className="text-sm text-muted-foreground hover:text-foreground disabled:opacity-40"
+          disabled={!draft?.from}
+        >
+          Clear
+        </button>
+        <Button
+          onClick={apply}
+          className="rounded-md px-8 text-sm font-semibold tracking-wide"
+        >
+          {applyLabel}
+        </Button>
+      </div>
+    </>
+  );
 
   return (
     <div ref={popoverRef} className={`relative ${className}`}>
@@ -150,91 +227,42 @@ export function DateRangePicker({
         )}
       </div>
 
-      {open && (
+      {open && isMobile && (
         <div
           ref={popoverPanelRef}
-          style={
-            !isMobile && desktopRight !== undefined
-              ? {
-                  position: "fixed",
-                  right: desktopRight,
-                  top: "50%",
-                  transform: "translateY(-50%)",
-                  maxHeight: "calc(100vh - 6rem)",
-                }
-              : undefined
-          }
-          className={`
-            rdp-popover z-50 flex flex-col overflow-hidden rounded-2xl border border-border/60 bg-card shadow-2xl
-            ${
-              !isMobile && desktopRight !== undefined
-                ? "w-max max-w-[calc(100vw-2rem)]"
-                : "absolute left-0 right-0 top-full mt-3 w-auto"
-            }
-          `}
+          className="rdp-popover absolute left-0 right-0 top-full z-50 mt-3 flex w-auto flex-col overflow-hidden rounded-2xl border border-border/60 bg-card shadow-2xl"
         >
-          {/* Compact summary header — CHECK-IN / CHECK-OUT */}
-          <div className="grid shrink-0 grid-cols-2 gap-3 border-b border-border/60 bg-muted/20 px-4 py-3 sm:px-5">
-            <div>
-              <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
-                Check-in
-              </p>
-              <p className="mt-0.5 text-sm font-medium text-foreground">
-                {draft?.from ? format(draft.from, "d MMM yyyy") : "Select date"}
-              </p>
-            </div>
-            <div className="border-l border-border/60 pl-3">
-              <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
-                Check-out
-              </p>
-              <p className="mt-0.5 text-sm font-medium text-foreground">
-                {draft?.to ? format(draft.to, "d MMM yyyy") : "Select date"}
-              </p>
-            </div>
-          </div>
-
-          <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-5">
-            <DayPicker
-              mode="range"
-              numberOfMonths={isMobile ? 1 : 2}
-              weekStartsOn={1}
-              selected={draft}
-              onSelect={setDraft}
-              disabled={{ before: today }}
-              modifiers={{ weekend: { dayOfWeek: [0, 6] } }}
-              modifiersClassNames={{ weekend: "rdp-weekend" }}
-              classNames={{
-                months: "rdp-months flex flex-row flex-nowrap gap-8",
-              }}
-              components={{
-                Chevron: ({ orientation }) =>
-                  orientation === "left" ? (
-                    <ChevronLeft className="h-4 w-4" />
-                  ) : (
-                    <ChevronRight className="h-4 w-4" />
-                  ),
-              }}
-            />
-          </div>
-
-          <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border/60 bg-muted/30 px-4 py-3">
-            <button
-              type="button"
-              onClick={clear}
-              className="text-sm text-muted-foreground hover:text-foreground disabled:opacity-40"
-              disabled={!draft?.from}
-            >
-              Clear
-            </button>
-            <Button
-              onClick={apply}
-              className="rounded-md px-8 text-sm font-semibold tracking-wide"
-            >
-              {applyLabel}
-            </Button>
-          </div>
+          {panelContent}
         </div>
       )}
+
+      {/* Desktop: rendered through a portal straight to document.body. The
+          compact trigger lives inside the page's sticky sidebar (<aside>),
+          which — despite having no explicit z-index — still establishes its
+          own stacking context because it's `position: sticky`. Any z-index
+          on a descendant (however high) is scoped to that context and can
+          never outrank a sibling stacking context elsewhere on the page,
+          such as the sticky section-tabs nav bar: it painted on top of this
+          popover's top portion even at z-50 (same bug found and fixed in
+          GuestsPicker). Portaling to body escapes the aside's stacking
+          context entirely. */}
+      {open && !isMobile && mounted &&
+        createPortal(
+          <div
+            ref={popoverPanelRef}
+            style={{
+              position: "fixed",
+              right: desktopRight,
+              top: "50%",
+              transform: "translateY(-50%)",
+              maxHeight: "calc(100vh - 6rem)",
+            }}
+            className="rdp-popover z-50 flex w-max max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-border/60 bg-card shadow-2xl"
+          >
+            {panelContent}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

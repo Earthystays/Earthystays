@@ -46,22 +46,11 @@ export function GuestsPicker({
   plainCounts = false,
 }: Props) {
   const [open, setOpen] = useState(false);
-  const [dropUp, setDropUp] = useState(false);
   const [draft, setDraft] = useState<Guests>(value);
   const ref = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
 
   function toggle() {
-    setOpen((o) => {
-      if (!o) {
-        const rect = triggerRef.current?.getBoundingClientRect();
-        if (rect) {
-          const below = window.innerHeight - rect.bottom;
-          setDropUp(rect.top > below);
-        }
-      }
-      return !o;
-    });
+    setOpen((o) => !o);
   }
 
   useEffect(() => {
@@ -112,7 +101,6 @@ export function GuestsPicker({
     <div ref={ref} className={`relative ${className}`}>
       {compactTrigger ? (
         <button
-          ref={triggerRef}
           type="button"
           onClick={toggle}
           className="flex w-full items-center gap-3 rounded-md border border-border/70 bg-background px-4 py-3 text-left transition-colors hover:bg-muted/40"
@@ -122,7 +110,6 @@ export function GuestsPicker({
         </button>
       ) : (
         <button
-          ref={triggerRef}
           type="button"
           onClick={toggle}
           className="flex w-full items-start gap-2.5 px-5 py-2.5 text-left transition-colors hover:bg-muted/40"
@@ -139,9 +126,14 @@ export function GuestsPicker({
 
       {open && (
         <div
-          className={`absolute right-0 z-50 flex max-h-[80vh] w-[360px] max-w-[calc(100vw-2rem)] flex-col overflow-y-auto rounded-2xl border border-border/60 bg-card shadow-2xl ${
-            dropUp ? "bottom-full mb-3" : "top-full mt-3"
-          }`}
+          style={{
+            position: "fixed",
+            top: "50%",
+            left: "50%",
+            transform: "translate(-50%, -50%)",
+            maxHeight: "calc(100vh - 6rem)",
+          }}
+          className="z-50 flex w-[360px] max-w-[calc(100vw-2rem)] flex-col overflow-y-auto rounded-2xl border border-border/60 bg-card shadow-2xl"
         >
           <div className="grid divide-y divide-border/60">
             <StepperRow

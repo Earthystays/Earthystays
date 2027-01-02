@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Info, Minus, Plus, Users as UsersIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -49,8 +50,14 @@ export function GuestsPicker({
   const [desktopRight, setDesktopRight] = useState<number | undefined>(undefined);
   const [draft, setDraft] = useState<Guests>(value);
   const [isMobile, setIsMobile] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional: document.body only exists client-side, so the portal target can't be known until after mount
+    setMounted(true);
+  }, []);
 
   function toggle() {
     setOpen((o) => {
@@ -97,8 +104,14 @@ export function GuestsPicker({
   useEffect(() => {
     if (!open) return;
     function onClick(e: MouseEvent) {
-      const el = ref.current;
-      if (el && !el.contains(e.target as Node)) setOpen(false);
+      const target = e.target as Node;
+      // The desktop panel is portaled to document.body (to escape the
+      // sticky sidebar's stacking context — see the render below), so it's
+      // no longer a DOM descendant of `ref`. Treat a click inside either as
+      // "inside".
+      if (ref.current?.contains(target)) return;
+      if (panelRef.current?.contains(target)) return;
+      setOpen(false);
     }
     function onEsc(e: KeyboardEvent) {
       if (e.key === "Escape") setOpen(false);
@@ -133,6 +146,75 @@ export function GuestsPicker({
   const numFmt = plainCounts ? (n: number) => String(n) : (n: number) => String(n).padStart(2, "0");
   const roomsFmt = plainCounts ? (n: number) => String(n) : (n: number) => `${n}+`;
 
+  const panelContent = (
+    <>
+      <div className="grid divide-y divide-border/60">
+        <StepperRow
+          title="Adults"
+          hint="Age 13 years and above"
+          value={draft.adults}
+          min={1}
+          max={30}
+          format={numFmt}
+          onMinus={() => set("adults", (n) => Math.max(1, n - 1))}
+          onPlus={() => set("adults", (n) => Math.min(30, n + 1))}
+        />
+        <StepperRow
+          title="Children"
+          hint="Age 3–12 years"
+          value={draft.children}
+          min={0}
+          max={20}
+          format={numFmt}
+          onMinus={() => set("children", (n) => Math.max(0, n - 1))}
+          onPlus={() => set("children", (n) => Math.min(20, n + 1))}
+        />
+        <StepperRow
+          title="Infants"
+          hint="Age 0–2 years"
+          value={draft.infants}
+          min={0}
+          max={10}
+          format={numFmt}
+          onMinus={() => set("infants", (n) => Math.max(0, n - 1))}
+          onPlus={() => set("infants", (n) => Math.min(10, n + 1))}
+        />
+        <StepperRow
+          title="Rooms"
+          value={draft.rooms}
+          min={1}
+          max={20}
+          format={roomsFmt}
+          onMinus={() => set("rooms", (n) => Math.max(1, n - 1))}
+          onPlus={() => set("rooms", (n) => Math.min(20, n + 1))}
+        />
+      </div>
+      {showFooterNote && (
+        <div className="flex items-start gap-2 border-t border-border/60 bg-sand/40 px-4 py-3 text-xs text-muted-foreground">
+          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>Children and infants are included in the total guests count.</span>
+        </div>
+      )}
+      <div className="flex items-center gap-3 border-t border-border/60 bg-muted/30 p-4">
+        <Button
+          type="button"
+          variant="outline"
+          onClick={clear}
+          className="h-11 flex-1 justify-center rounded-md text-sm font-semibold tracking-wide"
+        >
+          Clear
+        </Button>
+        <Button
+          type="button"
+          onClick={applyAndSearch}
+          className="h-11 flex-1 justify-center rounded-md text-sm font-semibold tracking-wide"
+        >
+          {applyLabel}
+        </Button>
+      </div>
+    </>
+  );
+
   return (
     <div ref={ref} className={`relative ${className}`}>
       {compactTrigger ? (
@@ -160,92 +242,42 @@ export function GuestsPicker({
         </button>
       )}
 
-      {open && (
+      {open && isMobile && (
         <div
           ref={panelRef}
-          style={
-            !isMobile
-              ? {
-                  position: "fixed",
-                  right: desktopRight,
-                  top: "50%",
-                  transform: "translateY(-50%)",
-                  maxHeight: "calc(100vh - 6rem)",
-                }
-              : undefined
-          }
-          className={`z-50 flex flex-col overflow-y-auto rounded-2xl border border-border/60 bg-card shadow-2xl ${
-            !isMobile
-              ? "w-[360px] max-w-[calc(100vw-2rem)]"
-              : "absolute left-0 right-0 top-full mt-3 max-h-[70vh] w-auto"
-          }`}
+          className="absolute left-0 right-0 top-full z-50 mt-3 flex max-h-[70vh] w-auto flex-col overflow-y-auto rounded-2xl border border-border/60 bg-card shadow-2xl"
         >
-          <div className="grid divide-y divide-border/60">
-            <StepperRow
-              title="Adults"
-              hint="Age 13 years and above"
-              value={draft.adults}
-              min={1}
-              max={30}
-              format={numFmt}
-              onMinus={() => set("adults", (n) => Math.max(1, n - 1))}
-              onPlus={() => set("adults", (n) => Math.min(30, n + 1))}
-            />
-            <StepperRow
-              title="Children"
-              hint="Age 3–12 years"
-              value={draft.children}
-              min={0}
-              max={20}
-              format={numFmt}
-              onMinus={() => set("children", (n) => Math.max(0, n - 1))}
-              onPlus={() => set("children", (n) => Math.min(20, n + 1))}
-            />
-            <StepperRow
-              title="Infants"
-              hint="Age 0–2 years"
-              value={draft.infants}
-              min={0}
-              max={10}
-              format={numFmt}
-              onMinus={() => set("infants", (n) => Math.max(0, n - 1))}
-              onPlus={() => set("infants", (n) => Math.min(10, n + 1))}
-            />
-            <StepperRow
-              title="Rooms"
-              value={draft.rooms}
-              min={1}
-              max={20}
-              format={roomsFmt}
-              onMinus={() => set("rooms", (n) => Math.max(1, n - 1))}
-              onPlus={() => set("rooms", (n) => Math.min(20, n + 1))}
-            />
-          </div>
-          {showFooterNote && (
-            <div className="flex items-start gap-2 border-t border-border/60 bg-sand/40 px-4 py-3 text-xs text-muted-foreground">
-              <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              <span>Children and infants are included in the total guests count.</span>
-            </div>
-          )}
-          <div className="flex items-center gap-3 border-t border-border/60 bg-muted/30 p-4">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={clear}
-              className="h-11 flex-1 justify-center rounded-md text-sm font-semibold tracking-wide"
-            >
-              Clear
-            </Button>
-            <Button
-              type="button"
-              onClick={applyAndSearch}
-              className="h-11 flex-1 justify-center rounded-md text-sm font-semibold tracking-wide"
-            >
-              {applyLabel}
-            </Button>
-          </div>
+          {panelContent}
         </div>
       )}
+
+      {/* Desktop: rendered through a portal straight to document.body. The
+          trigger lives inside the page's sticky sidebar (`<aside>`), which —
+          despite having no explicit z-index — still establishes its own
+          stacking context because it's `position: sticky`. Any z-index on a
+          descendant (however high) is scoped to that context and can never
+          outrank a sibling stacking context elsewhere on the page, such as
+          the sticky section-tabs nav bar (z-30): it painted on top of this
+          popover's top portion even at z-50. Portaling to body escapes the
+          aside's stacking context entirely, the same fix Radix/Headless UI
+          use for this exact class of bug. */}
+      {open && !isMobile && mounted &&
+        createPortal(
+          <div
+            ref={panelRef}
+            style={{
+              position: "fixed",
+              right: desktopRight,
+              top: "50%",
+              transform: "translateY(-50%)",
+              maxHeight: "calc(100vh - 6rem)",
+            }}
+            className="z-50 flex w-[360px] max-w-[calc(100vw-2rem)] flex-col overflow-y-auto rounded-2xl border border-border/60 bg-card shadow-2xl"
+          >
+            {panelContent}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

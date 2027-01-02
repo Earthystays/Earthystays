@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import {
   Minus,
   Plus,
@@ -101,36 +101,68 @@ export function VillaFiltersSidebar({
     });
   }
 
-  useEffect(() => {
-    if (rooms === initialRooms) return;
+  // Rooms, guests and amenities used to each push their own delta off a
+  // fresh `sp` snapshot. Changing two of them in quick succession (the
+  // second click landing before the first's navigation resolves) — or
+  // resetting all three at once via clearAll — fired multiple independent
+  // pushes in the same tick, each computed from a snapshot that didn't yet
+  // include the *other* pending change. Whichever push's navigation landed
+  // last won, silently dropping the other field (or, on reset, reviving
+  // filters that were meant to be cleared). Routing all three through one
+  // function that always recomputes the full combined state from current
+  // values — not a delta off `sp` — means any of them firing (in any order,
+  // any combination) converges on the same correct result.
+  function pushRoomsGuestsAmenities() {
     push((p) => {
       if (rooms > 0) p.set("rooms", String(rooms));
       else p.delete("rooms");
+      if (guests > 0) p.set("guests", String(guests));
+      else p.delete("guests");
+      p.delete("amenity");
+      for (const a of selected) p.append("amenity", a);
     });
+  }
+
+  // clearAll changes rooms/guests/selected together and also wants
+  // destination/price (which live only in the URL, not local state)
+  // cleared via its own full-basePath navigation — this guard keeps the
+  // three effects below from firing their own (now-correct-but-still
+  // redundant) push in between, which could otherwise land after
+  // clearAll's and resurrect destination/price from a stale snapshot. The
+  // unconditional effect after them releases it once they've all run.
+  const suppressFieldPushRef = useRef(false);
+
+  useEffect(() => {
+    if (suppressFieldPushRef.current) return;
+    if (rooms === initialRooms) return;
+    pushRoomsGuestsAmenities();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rooms]);
 
   useEffect(() => {
+    if (suppressFieldPushRef.current) return;
     if (guests === initialGuests) return;
-    push((p) => {
-      if (guests > 0) p.set("guests", String(guests));
-      else p.delete("guests");
-    });
+    pushRoomsGuestsAmenities();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [guests]);
 
   useEffect(() => {
+    if (suppressFieldPushRef.current) return;
     if (
       selected.length === initialAmens.length &&
       selected.every((a) => initialAmens.includes(a))
     )
       return;
-    push((p) => {
-      p.delete("amenity");
-      for (const a of selected) p.append("amenity", a);
-    });
+    pushRoomsGuestsAmenities();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected]);
+
+  // Runs after every commit, in declaration order after the three effects
+  // above — releasing the guard here (rather than inside clearAll) means
+  // it's still in effect when those three check it for the same reset.
+  useEffect(() => {
+    suppressFieldPushRef.current = false;
+  });
 
   // Debounced so each keystroke doesn't trigger a server round-trip —
   // pushes the URL (and re-filters server-side) 400ms after typing stops.
@@ -172,6 +204,7 @@ export function VillaFiltersSidebar({
   }
 
   function clearAll() {
+    suppressFieldPushRef.current = true;
     setMinP(String(sliderMin));
     setMaxP(String(sliderMax));
     setRange([sliderMin, sliderMax]);

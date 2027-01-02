@@ -31,9 +31,11 @@ export function VillaGallery({
 
   const photosUrl = `/villas/${slug}/photos`;
   const main = images[0];
-  const top = images[1] ?? main;
-  const bottom = images[2] ?? main;
-  const moreCount = Math.max(0, images.length - 3);
+  const s1 = images[1] ?? main;
+  const s2 = images[2] ?? main;
+  const s3 = images[3] ?? main;
+  const s4 = images[4] ?? main;
+  const moreCount = Math.max(0, images.length - 5);
   const isBestRated = typeof rating === "number" && rating >= 4.85;
   const isLuxury = typeof pricePerNight === "number" && pricePerNight >= 50000;
 
@@ -84,19 +86,21 @@ export function VillaGallery({
         </Link>
       </div>
 
-      {/* DESKTOP — original 1+2 grid */}
-      <div className="hidden h-[78vh] min-h-[560px] gap-2.5 sm:grid sm:grid-cols-[1.6fr_1fr] sm:grid-rows-2">
-      {/* MAIN — left, spans 2 rows */}
+      {/* DESKTOP — 1 large photo + a 2x2 grid of 4 (StayVista-style), at a
+          fixed, modest height instead of 78% of the viewport — which on a
+          tall/laptop screen made the whole gallery enormous. */}
+      <div className="hidden h-[420px] gap-2.5 sm:grid sm:grid-cols-[2fr_1fr_1fr] sm:grid-rows-2">
+      {/* MAIN — left, spans both rows */}
       {/* The video and photo buttons are separate links, so the photo link
           only wraps the image (links can't be nested). */}
-      <div className="group relative col-span-1 row-span-1 sm:row-span-2 overflow-hidden rounded-xl bg-muted">
+      <div className="group relative col-span-1 row-span-2 overflow-hidden rounded-xl bg-muted">
         <Link href={photosUrl} className="absolute inset-0" aria-label="View all photos">
         <Image
           src={main.src}
           alt={main.alt}
           fill
           priority
-          sizes="(min-width: 1024px) 60vw, 100vw"
+          sizes="(min-width: 1024px) 45vw, 100vw"
           className="object-cover transition-transform duration-500 group-hover:scale-[1.02]"
         />
         </Link>
@@ -135,20 +139,40 @@ export function VillaGallery({
         </div>
       </div>
 
-      {/* TOP RIGHT — with share + wishlist overlay */}
+      {/* ROW 1, COL 2 */}
       <Link
         href={photosUrl}
         className="group relative hidden sm:block overflow-hidden rounded-xl bg-muted"
         aria-label="View all photos"
       >
         <Image
-          src={top.src}
-          alt={top.alt}
+          src={s1.src}
+          alt={s1.alt}
           fill
-          sizes="(min-width: 1024px) 30vw, 50vw"
+          sizes="(min-width: 1024px) 14vw, 25vw"
           className="object-cover transition-transform duration-500 group-hover:scale-[1.02]"
         />
-        <div className="absolute right-3 top-3 z-10 flex items-center gap-2">
+        {s1.tag && (
+          <span className="absolute bottom-2 left-2 inline-flex items-center rounded-md bg-black/55 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur">
+            {s1.tag}
+          </span>
+        )}
+      </Link>
+
+      {/* ROW 1, COL 3 — with share + wishlist overlay */}
+      <Link
+        href={photosUrl}
+        className="group relative hidden sm:block overflow-hidden rounded-xl bg-muted"
+        aria-label="View all photos"
+      >
+        <Image
+          src={s2.src}
+          alt={s2.alt}
+          fill
+          sizes="(min-width: 1024px) 14vw, 25vw"
+          className="object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+        />
+        <div className="absolute right-2 top-2 z-10 flex items-center gap-2">
           <ShareButton
             title={villaName ?? "Earthy Stays villa"}
             description={villaName ? `${villaName} — book on Earthy Stays` : "Earthy Stays"}
@@ -159,34 +183,54 @@ export function VillaGallery({
             initialActive={inWishlist}
           />
         </div>
-        {top.tag && (
-          <span className="absolute bottom-3 left-3 inline-flex items-center rounded-md bg-black/55 px-2 py-1 text-[11px] font-medium text-white backdrop-blur">
-            {top.tag}
+        {s2.tag && (
+          <span className="absolute bottom-2 left-2 inline-flex items-center rounded-md bg-black/55 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur">
+            {s2.tag}
           </span>
         )}
       </Link>
 
-      {/* BOTTOM RIGHT — with +N More overlay */}
+      {/* ROW 2, COL 2 */}
+      <Link
+        href={photosUrl}
+        className="group relative hidden sm:block overflow-hidden rounded-xl bg-muted"
+        aria-label="View all photos"
+      >
+        <Image
+          src={s3.src}
+          alt={s3.alt}
+          fill
+          sizes="(min-width: 1024px) 14vw, 25vw"
+          className="object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+        />
+        {s3.tag && (
+          <span className="absolute bottom-2 left-2 inline-flex items-center rounded-md bg-black/55 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur">
+            {s3.tag}
+          </span>
+        )}
+      </Link>
+
+      {/* ROW 2, COL 3 — with +N More overlay */}
       <Link
         href={photosUrl}
         className="group relative hidden sm:block overflow-hidden rounded-xl bg-muted"
         aria-label={moreCount > 0 ? `View ${moreCount} more photos` : "View all photos"}
       >
         <Image
-          src={bottom.src}
-          alt={bottom.alt}
+          src={s4.src}
+          alt={s4.alt}
           fill
-          sizes="(min-width: 1024px) 30vw, 50vw"
+          sizes="(min-width: 1024px) 14vw, 25vw"
           className="object-cover transition-transform duration-500 group-hover:scale-[1.02]"
         />
         {moreCount > 0 ? (
           <div className="absolute inset-0 flex items-center justify-center bg-black/45 text-white">
-            <span className="font-numeric text-3xl font-semibold sm:text-4xl">+{moreCount} More</span>
+            <span className="font-numeric text-xl font-semibold">+{moreCount} More</span>
           </div>
         ) : (
-          bottom.tag && (
-            <span className="absolute bottom-3 left-3 inline-flex items-center rounded-md bg-black/55 px-2 py-1 text-[11px] font-medium text-white backdrop-blur">
-              {bottom.tag}
+          s4.tag && (
+            <span className="absolute bottom-2 left-2 inline-flex items-center rounded-md bg-black/55 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur">
+              {s4.tag}
             </span>
           )
         )}

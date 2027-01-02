@@ -57,6 +57,13 @@ export async function getContact(id: string) {
   return db.query.marketingContacts.findFirst({ where: eq(schema.marketingContacts.id, id) });
 }
 
+export async function findContactByPhone(phoneNormalized: string) {
+  const db = getDb();
+  return db.query.marketingContacts.findFirst({
+    where: eq(schema.marketingContacts.phoneNormalized, phoneNormalized),
+  });
+}
+
 export async function createContact(input: {
   name: string;
   phone: string;

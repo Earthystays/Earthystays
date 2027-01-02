@@ -4,9 +4,11 @@
  * convention as segment-definitions.ts — this stays unit-testable against
  * Meta's documented payload shapes without a database or a live webhook.
  *
- * Scope: only `type: "text"` inbound messages are parsed for this pilot.
- * Other message types (image, location, etc.) are deliberately ignored, not
- * silently mis-parsed — extend here explicitly if/when needed.
+ * Scope: `type: "text"` (lead-routing, Phase 2) and `type: "button"` (a
+ * quick-reply tap — specifically the opt-out footer button every Broadcast
+ * Automation Marketing template carries, see docs/broadcast-automation.md)
+ * are parsed. Other message types (image, location, etc.) are deliberately
+ * ignored, not silently mis-parsed — extend here explicitly if/when needed.
  */
 import { createHmac, timingSafeEqual } from "crypto";
 
@@ -15,9 +17,31 @@ export type ParsedInboundMessage = {
   phoneNumberId: string;
   fromPhone: string;
   contactName?: string;
+  type: "text" | "button";
+  /** The message text (type "text") or the tapped button's label (type
+   *  "button") — always a human-readable string either way. */
   body: string;
+  /** Only present for type "button" — the developer-defined payload Meta
+   *  echoes back for whichever quick-reply button was tapped. */
+  buttonPayload?: string;
   timestamp: Date;
 };
+
+/** Button payload values Broadcast Automation templates must use for their
+ *  mandatory opt-out quick-reply (see docs/broadcast-automation.md's
+ *  template-submission instructions) — whichever one a template actually
+ *  ships with, tapping it here always flips marketing consent off. */
+const OPT_OUT_BUTTON_PAYLOADS = new Set(["STOP_PROMOTIONS", "UNSUBSCRIBE"]);
+
+/** A guest can also just type STOP instead of tapping the button — honored
+ *  the same way. Matches the whole (trimmed) message, not a substring, so
+ *  "stop by our villa" doesn't misfire. */
+const OPT_OUT_TEXT = /^(stop|unsubscribe|opt[\s-]?out|cancel)$/i;
+
+export function isOptOutMessage(msg: Pick<ParsedInboundMessage, "type" | "body" | "buttonPayload">): boolean {
+  if (msg.type === "button") return Boolean(msg.buttonPayload && OPT_OUT_BUTTON_PAYLOADS.has(msg.buttonPayload));
+  return OPT_OUT_TEXT.test(msg.body.trim());
+}
 
 /** Defensive — any unexpected shape yields an empty array, never a throw.
  *  Meta's webhook delivery must always get a fast 2xx regardless of payload
@@ -55,16 +79,21 @@ export function parseWhatsAppWebhookPayload(payload: unknown): ParsedInboundMess
           timestamp?: string;
           type?: string;
           text?: { body?: string };
+          button?: { text?: string; payload?: string };
         };
-        if (m.type !== "text" || !m.id || !m.from || !m.text?.body || !m.timestamp) continue;
-        out.push({
+        if (!m.id || !m.from || !m.timestamp) continue;
+        const shared = {
           metaMessageId: m.id,
           phoneNumberId,
           fromPhone: m.from,
           contactName: nameByWaId.get(m.from),
-          body: m.text.body,
           timestamp: new Date(Number(m.timestamp) * 1000),
-        });
+        };
+        if (m.type === "text" && m.text?.body) {
+          out.push({ ...shared, type: "text", body: m.text.body });
+        } else if (m.type === "button" && m.button?.text) {
+          out.push({ ...shared, type: "button", body: m.button.text, buttonPayload: m.button.payload });
+        }
       }
     }
   }

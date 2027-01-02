@@ -4,7 +4,8 @@ import { getDb } from "@/db/client";
 import * as schema from "@/db/schema";
 import { normalizePhone } from "@/lib/booking/guest-matching";
 import { createLead, findLeadsByPhone, addLeadTimelineEntry } from "@/lib/queries/service";
-import { parseWhatsAppWebhookPayload, verifyWhatsAppSignature } from "@/lib/queries/whatsapp-webhook";
+import { findContactByPhone, setContactConsent } from "@/lib/queries/contacts";
+import { isOptOutMessage, parseWhatsAppWebhookPayload, verifyWhatsAppSignature } from "@/lib/queries/whatsapp-webhook";
 import { sendWhatsAppText } from "@/lib/whatsapp/cloud-api";
 
 /** A lead in one of these states is still an open conversation — an inbound
@@ -92,32 +93,57 @@ export async function POST(req: Request) {
         where: eq(schema.communicationAccounts.cloudApiPhoneNumberId, msg.phoneNumberId),
       });
 
-      // A valid phone may already have an open lead; an unparseable one
-      // (createLead stores phoneNormalized as null rather than guessing)
-      // can never match an existing lead, so it always creates a new one.
-      const existing = normalizePhone(msg.fromPhone) ? await findLeadsByPhone(msg.fromPhone) : [];
-      const open = existing.find((l) => OPEN_STATUSES.has(l.status));
-      const isNewLead = !open;
-      const leadId = open?.id ?? (
-        await createLead({
-          guestName: msg.contactName || msg.fromPhone,
-          phone: msg.fromPhone,
+      // Opt-out (the mandatory footer button on every Broadcast Automation
+      // Marketing template, or a plain "STOP" reply) only affects marketing
+      // consent (marketing_contacts.isOptedIn) — a *different* opt-in than
+      // users.whatsappOptIn, which gates the unrelated transactional sends
+      // (review requests, booking confirmations). Checked for every inbound
+      // message type, independent of lead-routing below.
+      const normalizedFrom = normalizePhone(msg.fromPhone);
+      if (normalizedFrom && isOptOutMessage(msg)) {
+        const contact = await findContactByPhone(normalizedFrom);
+        if (contact?.isOptedIn) {
+          await setContactConsent(contact.id, {
+            isOptedIn: false,
+            source: "whatsapp_reply",
+            note: `Guest ${msg.type === "button" ? "tapped" : "replied"} "${msg.body}"`,
+          });
+        }
+      }
+
+      // Lead-routing (Phase 2) only ever applied to free-text messages — a
+      // button tap (opt-out handled above) was never a conversational
+      // message and shouldn't spawn or reopen a lead.
+      let isNewLead = false;
+      let leadId: string | undefined;
+      if (msg.type === "text") {
+        // A valid phone may already have an open lead; an unparseable one
+        // (createLead stores phoneNormalized as null rather than guessing)
+        // can never match an existing lead, so it always creates a new one.
+        const existing = normalizedFrom ? await findLeadsByPhone(msg.fromPhone) : [];
+        const open = existing.find((l) => OPEN_STATUSES.has(l.status));
+        isNewLead = !open;
+        leadId = open?.id ?? (
+          await createLead({
+            guestName: msg.contactName || msg.fromPhone,
+            phone: msg.fromPhone,
+            channel: "whatsapp",
+            communicationAccountId: account?.id,
+          })
+        ).id;
+
+        await addLeadTimelineEntry(leadId, {
+          type: "incoming_message",
+          body: `[Auto-captured via WhatsApp Cloud API] ${msg.body}`,
           channel: "whatsapp",
           communicationAccountId: account?.id,
-        })
-      ).id;
-
-      await addLeadTimelineEntry(leadId, {
-        type: "incoming_message",
-        body: `[Auto-captured via WhatsApp Cloud API] ${msg.body}`,
-        channel: "whatsapp",
-        communicationAccountId: account?.id,
-      });
+        });
+      }
 
       // Only a brand-new conversation gets greeted — a message into one
       // that's already open never re-triggers this, so a guest already
       // being talked to never gets a stray reply.
-      if (isNewLead && autoGreetingEnabled()) {
+      if (isNewLead && leadId && autoGreetingEnabled()) {
         const result = await sendWhatsAppText({ to: msg.fromPhone, body: GREETING_TEXT });
         if (result.ok) {
           await addLeadTimelineEntry(leadId, {

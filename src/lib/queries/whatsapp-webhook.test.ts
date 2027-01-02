@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createHmac } from "crypto";
-import { parseWhatsAppWebhookPayload, verifyWhatsAppSignature } from "./whatsapp-webhook";
+import { isOptOutMessage, parseWhatsAppWebhookPayload, verifyWhatsAppSignature } from "./whatsapp-webhook";
 
 function samplePayload(overrides: Partial<{ type: string; text: { body: string } }> = {}) {
   return {
@@ -81,6 +81,37 @@ describe("parseWhatsAppWebhookPayload", () => {
     delete payload.entry[0].changes[0].value.messages[0].text;
     expect(() => parseWhatsAppWebhookPayload(payload)).not.toThrow();
     expect(parseWhatsAppWebhookPayload(payload)).toEqual([]);
+  });
+
+  it("parses a button quick-reply tap (Broadcast Automation opt-out footer)", () => {
+    const payload = samplePayload();
+    const message = payload.entry[0].changes[0].value.messages[0] as Record<string, unknown>;
+    delete message.text;
+    message.type = "button";
+    message.button = { text: "Stop promotions", payload: "STOP_PROMOTIONS" };
+    const result = parseWhatsAppWebhookPayload(payload);
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({ type: "button", body: "Stop promotions", buttonPayload: "STOP_PROMOTIONS" });
+  });
+});
+
+describe("isOptOutMessage", () => {
+  it("recognizes the opt-out quick-reply payload", () => {
+    expect(isOptOutMessage({ type: "button", body: "Stop promotions", buttonPayload: "STOP_PROMOTIONS" })).toBe(true);
+  });
+
+  it("ignores an unrelated button payload", () => {
+    expect(isOptOutMessage({ type: "button", body: "Book now", buttonPayload: "BOOK_NOW" })).toBe(false);
+  });
+
+  it("recognizes a plain STOP reply, case-insensitively", () => {
+    expect(isOptOutMessage({ type: "text", body: "STOP" })).toBe(true);
+    expect(isOptOutMessage({ type: "text", body: "  stop  " })).toBe(true);
+    expect(isOptOutMessage({ type: "text", body: "unsubscribe" })).toBe(true);
+  });
+
+  it("does not misfire on text that merely contains the word", () => {
+    expect(isOptOutMessage({ type: "text", body: "stop by our villa this weekend?" })).toBe(false);
   });
 });
 

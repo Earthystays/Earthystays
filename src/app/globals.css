@@ -814,3 +814,29 @@ textarea.admin-input { min-height: 96px; padding: 12px 14px; line-height: 1.5; }
   outline: 2px solid var(--terracotta, #b4653f);
   outline-offset: 2px;
 }
+
+/* ─────────────────── WhatsApp float, short-viewport homepage ──────────────
+   Below the ~762px mark, the homepage hero's height stops scaling with the
+   viewport and sits at its min-h-[320px] floor (see hero-slider.tsx) — the
+   search bar, "Locations" heading and destination-card row then run
+   back-to-back all the way to the fold, leaving nowhere bottom-anchored to
+   land without overlapping one of them (reproduced at 375x667). The hero
+   itself still has clear room: its own bottom edge is fixed at 320px
+   regardless of content, and on every current slide (none carry a subtitle)
+   the centered content ends by ~256px, so pinning the float 4px above the
+   hero's floor — instead of near the screen's bottom edge — lands it on
+   the hero image with nothing else nearby. Written as plain CSS because the
+   Tailwind v4 arbitrary "[@media(...)]:" variant didn't generate a selector
+   that matched here. Re-check the 262px offset if a slide ever gains a
+   subtitle in data/banners.json — extra content height pushes the dots
+   lower and narrows this margin. Scoped to max-width:1023px too (matching
+   the lg: breakpoint the rest of the float already uses) so a short but
+   wide viewport — a squat external monitor, say — doesn't drag the
+   desktop-sized button into a position only reasoned about for the mobile
+   hero layout. */
+@media (max-height: 761px) and (max-width: 1023px) {
+  .whatsapp-float-home-short {
+    top: 262px !important;
+    bottom: auto !important;
+  }
+}
